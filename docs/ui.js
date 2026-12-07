@@ -1,0 +1,136 @@
+// GC_Connect: utilitaires interface (dialogues stylés, api, routeur, mise en page). Aucun dialogue natif du navigateur.
+'use strict';
+const S = { user: null, params: null, version: '', route: '' };
+const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
+const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const money = (n) => GC.fmt(n || 0);
+const cur = () => (GC.PAYS[S.params.pays] || GC.PAYS.DZ).symbole;
+const dfr = (d) => (d && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '');
+const today = () => new Date().toISOString().slice(0, 10);
+const ICO = {
+  home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10', file: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', users: 'M16 11a4 4 0 100-8 4 4 0 000 8zM3 21v-1a6 6 0 0112 0v1M17 14a5 5 0 014 5v2',
+  box: 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10', truck: 'M2 6h11v10H2zM13 9h5l3 3v4h-8M6 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z',
+  cart: 'M3 4h3l2 11h10l2-8H7M9 20a1 1 0 100-2 1 1 0 000 2zM17 20a1 1 0 100-2 1 1 0 000 2z', money: 'M3 6h18v12H3zM12 15a3 3 0 100-6 3 3 0 000 6z', chart: 'M4 20V10M10 20V4M16 20v-8M22 20H2',
+  gear: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 00-2-1.2L14.2 3h-4l-.4 2.7a7 7 0 00-2 1.2l-2.3-1-2 3.4 2 1.5a7 7 0 000 2.4l-2 1.5 2 3.4 2.3-1a7 7 0 002 1.2l.4 2.7h4l.4-2.7a7 7 0 002-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z',
+  plus: 'M12 5v14M5 12h14', print: 'M7 9V3h10v6M6 17H4v-6h16v6h-2M7 14h10v7H7z', check: 'M5 12l5 5 9-10', x: 'M6 6l12 12M18 6L6 18', down: 'M12 4v12M6 11l6 6 6-6M4 20h16', edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+  out: 'M10 4H4v16h6M15 8l5 4-5 4M20 12H9', alert: 'M12 3l10 18H2zM12 10v5M12 18v.5', clock: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z', arrow: 'M5 12h14M13 6l6 6-6 6', book: 'M5 4h12a2 2 0 012 2v14H7a2 2 0 01-2-2zM5 18a2 2 0 012-2h12'
+};
+const ico = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${ICO[n] || ''}"/></svg>`;
+
+async function api(method, url, body) {
+  const o = { method, headers: { 'x-gc': '1' }, credentials: 'same-origin' };
+  if (body !== undefined) { o.headers['content-type'] = 'application/json'; o.body = JSON.stringify(body); }
+  let r; try { r = await fetch(url, o); } catch (e) { throw new Error('Serveur injoignable. Vérifiez que l\'application est ouverte.'); }
+  let j = null; try { j = await r.json(); } catch (e) {}
+  if (r.status === 401 && !url.startsWith('/auth/')) { S.user = null; showLogin(); throw Object.assign(new Error('Session expirée.'), { silent: true }); }
+  if (!r.ok) throw new Error((j && j.erreur) || 'Erreur ' + r.status);
+  return j;
+}
+const GET = (u) => api('GET', u), POST = (u, b) => api('POST', u, b || {}), PUT = (u, b) => api('PUT', u, b || {}), DEL = (u) => api('DELETE', u);
+const qs = (o) => Object.entries(o).filter(([, v]) => v !== '' && v != null).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
+
+// ---- Fenêtres de l'application (aucun confirm/alert/prompt natif)
+function ntf(msg, err) { let t = $('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.appendChild(t); } const d = document.createElement('div'); if (err) d.className = 'e'; d.textContent = msg; t.appendChild(d); setTimeout(() => d.remove(), err ? 6000 : 3200); }
+const fail = (e) => { if (!e.silent) ntf(e.message || String(e), true); };
+function appDlg({ title, html, buttons, width, onOpen }) {
+  return new Promise((ok) => {
+    const m = document.createElement('div'); m.className = 'mdl';
+    m.innerHTML = `<div class="mbox" role="dialog" style="--mw:${width || 520}px"><div class="mh"><h2>${esc(title || '')}</h2><button class="btn sm" data-x title="Fermer">${ico('x')}</button></div><div class="mb">${html || ''}</div><div class="mf"></div></div>`;
+    const done = (v) => { document.removeEventListener('keydown', key); m.remove(); ok(v); };
+    const key = (e) => { if (e.key === 'Escape') done(undefined); };
+    document.addEventListener('keydown', key);
+    const mf = $('.mf', m);
+    (buttons || [{ t: 'Fermer', v: true }]).forEach((b) => { const x = document.createElement('button'); x.className = 'btn' + (b.pri ? ' pri' : '') + (b.bad ? ' bad' : ''); x.textContent = b.t; x.onclick = async () => { if (b.fn) { x.disabled = true; try { const r = await b.fn(m); if (r === false) { x.disabled = false; return; } done(r === undefined ? b.v : r); } catch (e) { x.disabled = false; fail(e); } } else done(b.v); }; mf.appendChild(x); });
+    $('[data-x]', m).onclick = () => done(undefined);
+    m.addEventListener('mousedown', (e) => { if (e.target === m) m._down = true; }); m.addEventListener('mouseup', (e) => { if (e.target === m && m._down) done(undefined); m._down = false; });
+    document.body.appendChild(m); if (onOpen) onOpen(m); const f = $('input:not([type=hidden]),select,textarea', m); if (f && !f.readOnly) f.focus();
+  });
+}
+const cfm = (msg, { ok = 'Confirmer', danger, title } = {}) => appDlg({ title: title || 'Confirmation', html: `<p style="margin:0;white-space:pre-line">${esc(msg)}</p>`, buttons: [{ t: 'Annuler', v: false }, { t: ok, v: true, pri: !danger, bad: danger }], width: 440 }).then((v) => !!v);
+const info = (msg, title) => appDlg({ title: title || 'Information', html: `<p style="margin:0;white-space:pre-line">${esc(msg)}</p>`, width: 440 });
+// Formulaire modal: fields = [{k,l,t,w,opts,req,v}] ; retourne les valeurs ou undefined
+function formDlg({ title, fields, values, width, ok, extra, onOpen }) {
+  const html = '<div class="frm">' + fields.map((f) => {
+    if (f.h) return `<h3>${esc(f.h)}</h3>`;
+    const v = values && values[f.k] != null ? values[f.k] : (f.v != null ? f.v : ''); const cls = f.w ? ' ' + f.w : ''; let inp;
+    if (f.t === 'select') inp = `<select name="${f.k}">${f.opts.map((o) => { const [val, lab] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(val)}"${String(val) === String(v) ? ' selected' : ''}>${esc(lab)}</option>`; }).join('')}</select>`;
+    else if (f.t === 'textarea') inp = `<textarea name="${f.k}" rows="3">${esc(v)}</textarea>`;
+    else if (f.t === 'check') inp = `<input type="checkbox" name="${f.k}" ${v ? 'checked' : ''} style="width:18px;height:18px">`;
+    else inp = `<input name="${f.k}" type="${f.t || 'text'}" value="${esc(v)}" ${f.ph ? `placeholder="${esc(f.ph)}"` : ''} ${f.step ? `step="${f.step}"` : ''} ${f.ro ? 'readonly' : ''} autocomplete="off">`;
+    return `<label class="${cls.trim()}">${esc(f.l)}${f.req ? ' *' : ''}${inp}</label>`;
+  }).join('') + '</div>' + (extra || '');
+  return appDlg({ title, html, width: width || 620, onOpen, buttons: [{ t: 'Annuler', v: undefined }, { t: ok || 'Enregistrer', pri: true, fn: (m) => {
+    const o = {}; for (const f of fields) { if (f.h) continue; const el = $(`[name="${f.k}"]`, m); if (!el) continue; o[f.k] = f.t === 'check' ? el.checked : f.t === 'number' ? (el.value === '' ? '' : Number(el.value)) : el.value.trim(); if (f.req && (o[f.k] === '' || o[f.k] == null)) { el.focus(); throw new Error('Champ obligatoire: ' + f.l); } }
+    return o; } }] });
+}
+
+// ---- Routeur
+const pages = {}; let navSeq = 0;
+function go(h) { if (location.hash === '#' + h) route(); else location.hash = h; }
+async function route() {
+  if (!S.user) return; const h = location.hash.replace(/^#/, '') || '/'; S.route = h; const seq = ++navSeq;
+  const [p, ...rest] = h.split('/').filter(Boolean); const key = p || 'accueil'; const view = $('#view'); const fn = pages[key] || pages.accueil;
+  view.innerHTML = '<div class="empty">Chargement…</div>';
+  try { const out = await fn(rest); if (seq !== navSeq) return; if (typeof out === 'string') view.innerHTML = out; else if (out) { view.innerHTML = out.html; if (out.bind) out.bind(view); } }
+  catch (e) { if (seq === navSeq && !e.silent) view.innerHTML = `<div class="note">${esc(e.message)}</div>`; }
+}
+function setTop(title, actsHtml, nav) { $('#ttl').textContent = title; $('#acts').innerHTML = actsHtml || ''; S.nav = nav; $$('.side a[data-r]').forEach((a) => a.classList.toggle('on', a.dataset.r === nav)); document.title = title + ' · GC CONNECT'; }
+window.addEventListener('hashchange', route);
+
+// ---- Mise en page
+const MENU = [
+  ['', [['accueil', 'Tableau de bord', 'home', '#/']]],
+  ['Ventes', [['devis', 'Devis', 'file', '#/docs/devis', 'ventes'], ['commande', 'Commandes clients', 'file', '#/docs/commande', 'ventes'], ['bl', 'Bons de livraison', 'truck', '#/docs/bl', 'ventes'], ['facture', 'Factures', 'money', '#/docs/facture', 'ventes'], ['avoir', 'Avoirs', 'file', '#/docs/avoir', 'ventes']]],
+  ['Achats', [['achat_commande', 'Commandes fournisseurs', 'cart', '#/docs/achat_commande', 'achats'], ['achat_reception', 'Réceptions', 'truck', '#/docs/achat_reception', 'achats'], ['achat_facture', 'Factures fournisseurs', 'money', '#/docs/achat_facture', 'achats']]],
+  ['Tiers', [['clients', 'Clients', 'users', '#/tiers/client', 'tiers'], ['fournisseurs', 'Fournisseurs', 'users', '#/tiers/fournisseur', 'tiers']]],
+  ['Stock', [['articles', 'Articles', 'box', '#/articles', 'articles'], ['stock', 'Stock', 'box', '#/stock', 'stock']]],
+  ['Trésorerie', [['reglements', 'Règlements', 'money', '#/reglements', 'paiements'], ['creances', 'Créances clients', 'clock', '#/creances', 'rapports']]],
+  ['Analyse', [['rapports', 'Rapports', 'chart', '#/rapports', 'rapports'], ['parametres', 'Paramètres', 'gear', '#/parametres', 'params']]]
+];
+const can = (mod, write) => { const d = S.user.droits || {}; const l = d.all || d[mod] || 0; return write ? l >= 2 : l >= 1; };
+function shell() {
+  const nav = MENU.map(([g, items]) => { const it = items.filter((x) => !x[4] || can(x[4])); if (!it.length) return ''; return (g ? `<div class="grp">${g}</div>` : '') + it.map((x) => `<a href="${x[3]}" data-r="${x[0]}" title="${x[1]}">${ico(x[2])}<span class="tx">${x[1]}</span></a>`).join(''); }).join('');
+  const soc = S.params.societe || {};
+  document.getElementById('app').innerHTML = `<div class="app"><aside class="side"><div class="brand"><img src="logo.png" alt=""><span>GC CONNECT<small>${esc(soc.nom || '')}</small></span></div><nav>${nav}</nav>
+    <div class="me"><span><b>${esc(S.user.nom)}</b>${esc(S.user.role)}</span><button id="out" title="Se déconnecter">${ico('out')}</button></div></aside>
+    <div class="main"><header class="top"><h1 id="ttl"></h1><div class="acts" id="acts"></div></header><div id="view"></div>
+    <footer class="foot"><span id="cp">© ${new Date().getFullYear()} GC CONNECT · CapNoor</span><span id="ver">v${esc(S.version)}</span></footer></div></div>`;
+  $('#out').onclick = async () => { if (await cfm('Se déconnecter ?', { ok: 'Déconnecter' })) { await POST('/auth/logout').catch(() => {}); S.user = null; showLogin(); } };
+  let taps = 0, tt; $('#ver').onclick = () => { taps++; clearTimeout(tt); tt = setTimeout(() => (taps = 0), 2500); if (taps >= 5) { taps = 0; S.outilsDemo = true; ntf('Outils de démonstration activés (Paramètres › À propos).'); } };
+}
+function applyTheme() { const t = (S.params.prefs && S.params.prefs[S.user && S.user.login] && S.params.prefs[S.user.login].theme) || S.params.theme || 'societe'; document.documentElement.dataset.theme = t; }
+async function boot() {
+  let st; try { st = await GET('/api/etat'); } catch (e) { document.getElementById('app').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  S.version = st.version; if (st.besoin_config) return showSetup();
+  try { const me = await GET('/api/me'); S.user = me.user; S.params = me.params; applyTheme(); shell(); route(); } catch (e) { if (!S.user) showLogin(st); }
+}
+function showLogin() {
+  document.getElementById('app').innerHTML = `<div class="login"><div class="l"><img src="logo.png" alt=""><h1>GC CONNECT</h1><p>Gestion commerciale: devis, factures, achats, stock et règlements, pour l'Algérie et le Maroc.</p></div>
+  <div class="r"><form id="lf"><h2>Connexion</h2><label>Identifiant<input name="login" autocomplete="username" required></label><label>Mot de passe<span class="pw"><input name="password" type="password" autocomplete="current-password" required style="width:100%"><button type="button" id="eye" title="Afficher">${ico('eye')}</button></span></label>
+  <button class="btn pri" style="height:40px;justify-content:center">Se connecter</button><div id="le" class="bad"></div></form></div></div>`;
+  const f = $('#lf'); $('#eye').onclick = () => { const i = f.password; i.type = i.type === 'password' ? 'text' : 'password'; };
+  f.onsubmit = async (e) => { e.preventDefault(); $('#le').textContent = ''; try { await POST('/auth/login', { login: f.login.value.trim(), password: f.password.value }); await boot(); } catch (x) { $('#le').textContent = x.message; } };
+  f.login.focus();
+}
+function showSetup() {
+  document.getElementById('app').innerHTML = `<div class="login"><div class="l"><img src="logo.png" alt=""><h1>GC CONNECT</h1><p>Bienvenue. Quelques informations pour démarrer. Vous pourrez tout modifier ensuite dans les Paramètres.</p></div>
+  <div class="r"><form id="sf"><h2>Première configuration</h2><label>Nom de la société *<input name="societe" required></label><label>Pays *<select name="pays"><option value="">Choisir…</option><option value="DZ">Algérie (DA, TVA 19 % / 9 %)</option><option value="MA">Maroc (MAD, TVA 20 % / 10 %)</option></select></label>
+  <label>Votre nom<input name="nom"></label><label>Identifiant administrateur *<input name="login" autocomplete="username" required></label><label>Mot de passe * (10 caractères, lettres et chiffres)<span class="pw"><input name="password" type="password" autocomplete="new-password" required style="width:100%"><button type="button" id="eye" title="Afficher">${ico('eye')}</button></span></label>
+  <button class="btn pri" style="height:40px;justify-content:center">Créer et démarrer</button><div id="le" class="bad"></div></form></div></div>`;
+  const f = $('#sf'); $('#eye').onclick = () => { const i = f.password; i.type = i.type === 'password' ? 'text' : 'password'; };
+  f.onsubmit = async (e) => { e.preventDefault(); $('#le').textContent = ''; try { await POST('/auth/config', { societe: f.societe.value, pays: f.pays.value, nom: f.nom.value, login: f.login.value, password: f.password.value }); await boot(); } catch (x) { $('#le').textContent = x.message; } };
+}
+// ---- Aides diverses
+function csv(name, head, rows) {
+  const q = (v) => { v = v == null ? '' : String(v); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const txt = '\ufeff' + [head, ...rows].map((r) => r.map(q).join(';')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' })); a.download = name + '.csv'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function printHtml(title, body, css) {
+  const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0'; document.body.appendChild(f); const d = f.contentDocument; d.open();
+  d.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:A4;margin:12mm}body{font:12px Arial,sans-serif;color:#111;margin:0}${css || ''}</style></head><body>${body}</body></html>`); d.close();
+  setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 3000); }, 350);
+}
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms || 250); }; };
+const STATUT = { brouillon: ['Brouillon', 'mut'], valide: ['Validé', ''], accepte: ['Accepté', 'ok'], refuse: ['Refusé', 'bad'], annule: ['Annulé', 'bad'] };
+const statutBadge = (d) => { if (d.type === 'devis' && d.statut === 'valide') return '<span class="badge">Émis</span>'; if (['facture', 'achat_facture', 'avoir'].includes(d.type) && d.statut === 'valide') { if (d.type === 'avoir') return '<span class="badge">Validé</span>'; return d.reste <= 0.004 ? '<span class="badge ok">Payée</span>' : d.paye > 0 ? '<span class="badge warn">Partielle</span>' : '<span class="badge bad">Impayée</span>'; } const s = STATUT[d.statut] || [d.statut, '']; return `<span class="badge ${s[1]}">${s[0]}</span>`; };
