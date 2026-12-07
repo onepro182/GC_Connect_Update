@@ -97,7 +97,7 @@
   const q = new URLSearchParams(location.search); if (q.get('pays') === 'MA' || q.get('pays') === 'DZ') { LS.gcPays = q.get('pays'); delete LS.gcDemoDB; sessionStorage.removeItem('gcSid'); jar = ''; history.replaceState(null, '', location.pathname); }
   async function boot() {
     SQL = await window.initSqlJs({ locateFile: (f) => './' + f });
-    window.__GC_WEB = true; window.process.env.GC_PAYS = LS.gcPays || 'DZ';
+    window.__GC_WEB = true; window.process.env.GC_PAYS = LS.gcPays || 'DZ'; window.process.env.GC_NOLIC = '1';
     req('./server');
     if (DBI.fresh) { req('./demo').setup(); DBI.save(); }
     return true;
@@ -115,7 +115,7 @@
 })();
 __gcDef("./server",function(module,exports,require,__dirname,__filename){// GC_Connect: serveur HTTP local (Node 22, sans dependance). Interface dans public/, donnees dans GC_DATA (gc.db).
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
-const db = require('./db'), auth = require('./auth'), core = require('./core'), upd = require('./update');
+const db = require('./db'), auth = require('./auth'), core = require('./core'), upd = require('./update'), lic = require('./licence');
 const G = require('./public/calc.js');
 const VERSION = require('./package.json').version;
 const { getParam, setParam, log, tx } = db;
@@ -146,8 +146,9 @@ const routes = [];
 const R = (method, pat, mod, write, fn) => routes.push({ method, re: new RegExp('^' + pat.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), mod, write, fn });
 const ID = (c) => { const n = +c.p.id; if (!Number.isInteger(n) || n <= 0) throw core.err('Identifiant invalide.'); return n; };
 
-R('GET', '/api/etat', null, false, () => ({ version: VERSION, besoin_config: db.prepare('SELECT COUNT(*) n FROM users').get().n === 0, pays: core.pays(), nom: (getParam('societe', {}) || {}).nom || '' }));
+R('GET', '/api/etat', null, false, () => ({ licence: lic.statut(), version: VERSION, besoin_config: db.prepare('SELECT COUNT(*) n FROM users').get().n === 0, pays: core.pays(), nom: (getParam('societe', {}) || {}).nom || '' }));
 R('GET', '/api/me', 'any', false, (c) => ({ user: { login: c.u.login, nom: c.u.nom, role: c.u.role, droits: ROLES[c.u.role] }, params: publicParams(), version: VERSION }));
+R('POST', '/api/licence/activer', null, false, (c) => ({ licence: lic.activer(c.b && c.b.cle) }));
 R('GET', '/api/params', 'any', false, () => publicParams());
 R('PUT', '/api/params', 'params', true, (c) => {
   const b = c.b || {}; const S = b.societe || {}; const cur = getParam('societe', {}); const next = { ...cur };
@@ -237,6 +238,7 @@ async function handleApi(req, res, url) {
   const q = Object.fromEntries(url.searchParams); const method = req.method; let route, params;
   for (const r of routes) { if (r.method !== method) continue; const m = r.re.exec(url.pathname); if (m) { route = r; params = m.groups || {}; break; } }
   if (!route) return send(res, 404, { erreur: 'Introuvable.' });
+  if (url.pathname !== '/api/etat' && url.pathname !== '/api/licence/activer' && lic.statut().bloque) return send(res, 402, { erreur: 'Essai terminé ou licence expirée. Saisissez une clé de licence.', licence: 1 });
   const ck = cookies(req)[COOKIE]; const u = auth.userFromToken(ck);
   if (route.mod && !u) return send(res, 401, { erreur: 'Session expirée.' });
   if (method !== 'GET' && req.headers['x-gc'] !== '1') return send(res, 403, { erreur: 'Requête refusée.' });
@@ -872,7 +874,78 @@ function load(user) {
 module.exports = { setup, load };
 
 });
-__gcDef("./package.json",function(module,exports,require,__dirname,__filename){module.exports={"version":"0.1.0"};
+__gcDef("./licence",function(module,exports,require,__dirname,__filename){// Licence GC CONNECT: cle signee Ed25519, la cle publique seule est dans l'application.
+// Format: GCL1.<donnees JSON base64url>.<signature base64url>   donnees = {client, expire:"AAAA-MM-JJ", machine?:"XXXX-XXXX-XXXX"}
+// Sans cle: essai de 48 h a partir du premier lancement. Ensuite l'application est BLOQUEE jusqu'a la saisie d'une cle valide.
+const crypto = require('node:crypto');
+const db = require('./db');
+const PUB = process.env.GC_LIC_PUB || `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEA8RlWfx49+UVkycGE9prpIVt+4hGnyBQ7dC4FeDZ+u1Y=
+-----END PUBLIC KEY-----`;
+const ESSAI_MS = 48 * 3600 * 1000;
+const sys = () => { try { return { fs: require('node:fs'), os: require('node:os'), path: require('node:path') }; } catch { return null; } };
+function machineId() {
+  const s = sys(); if (!s) return '';
+  const t = [s.os.hostname(), s.os.platform(), s.os.userInfo().username].join('|');
+  return crypto.createHash('sha256').update(t).digest('hex').slice(0, 12).toUpperCase().match(/.{4}/g).join('-');
+}
+function verify(key) {
+  try {
+    const [tag, d, sig] = String(key || '').trim().split('.');
+    if (tag !== 'GCL1' || !d || !sig) return { ok: false, erreur: 'Format de clé invalide.' };
+    if (!crypto.verify(null, Buffer.from(d, 'base64url'), PUB, Buffer.from(sig, 'base64url'))) return { ok: false, erreur: 'Clé non reconnue (signature invalide).' };
+    const p = JSON.parse(Buffer.from(d, 'base64url').toString('utf8'));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(p.expire || '')) return { ok: false, erreur: 'Clé illisible (date).' };
+    if (p.machine && p.machine !== machineId()) return { ok: false, erreur: 'Cette clé est réservée à un autre ordinateur.' };
+    return { ok: true, payload: p };
+  } catch { return { ok: false, erreur: 'Clé illisible.' }; }
+}
+// Debut de l'essai: memorise a plusieurs endroits (base, dossier data, profil utilisateur). On garde la date la plus ancienne.
+function stores() {
+  const s = sys(); if (!s) return [];
+  const l = [s.path.join(db.DIR, '.gc-etat.json')];
+  const b = process.env.APPDATA || process.env.PROGRAMDATA || (s.os.homedir() && s.path.join(s.os.homedir(), '.config'));
+  if (b) l.push(s.path.join(b, 'GCConnect', 'etat.json'));
+  return l;
+}
+function readState() {
+  const s = sys(); const all = [];
+  const p = db.getParam('gc_etat', null); if (p && p.t0) all.push(p);
+  for (const f of stores()) { try { const j = JSON.parse(s.fs.readFileSync(f, 'utf8')); if (j && j.t0) all.push(j); } catch {} }
+  if (!all.length) return null;
+  return { t0: Math.min(...all.map((x) => +x.t0 || Infinity)), max: Math.max(...all.map((x) => +x.max || 0)) };
+}
+function writeState(st) {
+  const s = sys(); db.setParam('gc_etat', st);
+  for (const f of stores()) { try { s.fs.mkdirSync(s.path.dirname(f), { recursive: true }); s.fs.writeFileSync(f, JSON.stringify(st)); } catch {} }
+}
+function statut() {
+  if (process.env.GC_NOLIC === '1' || (typeof window !== 'undefined')) return { etat: 'libre', bloque: false };
+  const now = Date.now(); let st = readState(); const neuf = !st; if (!st) st = { t0: now, max: now };
+  const recul = now < st.max - 3600e3; // horloge reculee: l'essai ne repart pas
+  if (neuf || now - st.max > 60e3) { st.max = Math.max(st.max, now); writeState(st); }
+  const k = db.getParam('gc_licence', null);
+  if (k) {
+    const v = verify(k);
+    if (v.ok) {
+      const fin = Date.parse(v.payload.expire + 'T23:59:59Z');
+      if (!recul && now <= fin) return { etat: 'licence', bloque: false, client: v.payload.client || '', expire: v.payload.expire };
+      return { etat: 'licence_expiree', bloque: true, client: v.payload.client || '', expire: v.payload.expire, machine: machineId() };
+    }
+  }
+  const reste = st.t0 + ESSAI_MS - now;
+  if (!recul && reste > 0) return { etat: 'essai', bloque: false, reste_h: Math.max(1, Math.ceil(reste / 3600e3)), fin: new Date(st.t0 + ESSAI_MS).toISOString() };
+  return { etat: 'essai_termine', bloque: true, machine: machineId() };
+}
+function activer(key) {
+  const v = verify(key); if (!v.ok) { const e = new Error(v.erreur); e.status = 400; throw e; }
+  if (Date.parse(v.payload.expire + 'T23:59:59Z') < Date.now()) { const e = new Error('Cette clé est expirée (' + v.payload.expire + ').'); e.status = 400; throw e; }
+  db.setParam('gc_licence', String(key).trim()); return statut();
+}
+module.exports = { statut, activer, verify, machineId };
+
+});
+__gcDef("./package.json",function(module,exports,require,__dirname,__filename){module.exports={"version":"0.1.1"};
 });
 __gcDef("./update",function(module,exports,require,__dirname,__filename){module.exports={check(){throw new Error("Non disponible dans la démonstration en ligne.")},apply(){throw new Error("Non disponible dans la démonstration en ligne.")}};
 });

@@ -94,15 +94,22 @@ function shell() {
   document.getElementById('app').innerHTML = `<div class="app"><aside class="side"><div class="brand"><img src="logo.png" alt=""><span>GC CONNECT<small>${esc(soc.nom || '')}</small></span></div><nav>${nav}</nav>
     <div class="me"><span><b>${esc(S.user.nom)}</b>${esc(S.user.role)}</span><button id="out" title="Se déconnecter">${ico('out')}</button></div></aside>
     <div class="main"><header class="top"><h1 id="ttl"></h1><div class="acts" id="acts"></div></header><div id="view"></div>
-    <footer class="foot"><span id="cp">© ${new Date().getFullYear()} GC CONNECT · CapNoor</span><span id="ver">v${esc(S.version)}</span></footer></div></div>`;
+    <footer class="foot"><span id="cp">© ${new Date().getFullYear()} GC CONNECT · CapNoor</span><span id="ver">${S.lic && S.lic.etat === 'essai' ? 'Essai : il reste ' + S.lic.reste_h + ' h · ' : ''}v${esc(S.version)}</span></footer></div></div>`;
   $('#out').onclick = async () => { if (await cfm('Se déconnecter ?', { ok: 'Déconnecter' })) { await POST('/auth/logout').catch(() => {}); S.user = null; showLogin(); } };
   let taps = 0, tt; $('#ver').onclick = () => { taps++; clearTimeout(tt); tt = setTimeout(() => (taps = 0), 2500); if (taps >= 5) { taps = 0; S.outilsDemo = true; ntf('Outils de démonstration activés (Paramètres › À propos).'); } };
 }
 function applyTheme() { const t = (S.params.prefs && S.params.prefs[S.user && S.user.login] && S.params.prefs[S.user.login].theme) || S.params.theme || 'societe'; document.documentElement.dataset.theme = t; }
 async function boot() {
   let st; try { st = await GET('/api/etat'); } catch (e) { document.getElementById('app').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
-  S.version = st.version; if (st.besoin_config) return showSetup();
+  S.version = st.version; S.lic = st.licence || {}; if (S.lic.bloque) return showLock(S.lic); if (st.besoin_config) return showSetup();
   try { const me = await GET('/api/me'); S.user = me.user; S.params = me.params; applyTheme(); shell(); route(); } catch (e) { if (!S.user) showLogin(st); }
+}
+function showLock(l) {
+  const why = l.etat === 'licence_expiree' ? 'Votre licence a expiré le ' + esc(l.expire) + '.' : 'La période d\'essai de 48 heures est terminée.';
+  document.getElementById('app').innerHTML = `<div class="login"><div class="l"><img src="logo.png" alt=""><h1>GC CONNECT</h1><p>${why} Vos données sont conservées. Saisissez une clé de licence pour continuer.</p></div>
+  <div class="r"><form id="kf"><h2>Licence</h2><label>Clé de licence<textarea name="cle" rows="4" required style="width:100%;font-family:monospace;font-size:12px" placeholder="GCL1...."></textarea></label>
+  <button class="btn pri" style="height:40px;justify-content:center">Activer</button><div id="ke" class="bad"></div>${l.machine ? `<p style="color:var(--mut);font-size:12px">Identifiant de cet ordinateur : <b>${esc(l.machine)}</b></p>` : ''}<p style="color:var(--mut);font-size:12px">Pour obtenir une clé, contactez CapNoor.</p></form></div></div>`;
+  const f = $('#kf'); f.onsubmit = async (e) => { e.preventDefault(); $('#ke').textContent = ''; try { await POST('/api/licence/activer', { cle: f.cle.value.trim() }); await boot(); } catch (x) { $('#ke').textContent = x.message; } };
 }
 function showLogin() {
   document.getElementById('app').innerHTML = `<div class="login"><div class="l"><img src="logo.png" alt=""><h1>GC CONNECT</h1><p>Gestion commerciale: devis, factures, achats, stock et règlements, pour l'Algérie et le Maroc.</p></div>
