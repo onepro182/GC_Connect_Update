@@ -104,7 +104,7 @@
     return true;
   }
   const ready = boot();
-  const addReset = () => { const b = document.createElement('button'); b.textContent = 'Réinitialiser la démo'; b.title = 'Remet les données fictives de départ'; b.style.cssText = 'position:fixed;left:10px;bottom:10px;z-index:99;font:12px system-ui;padding:5px 10px;border:1px solid #9aa7b8;border-radius:8px;background:#fff;color:#33465c;cursor:pointer;opacity:.85'; b.onclick = () => { delete LS.gcDemoDB; sessionStorage.removeItem('gcSid'); location.reload(); }; document.body.appendChild(b); };
+  const addReset = () => { const b = document.createElement('button'); b.textContent = 'Réinitialiser la démo'; b.title = 'Remet les données fictives de départ'; b.style.cssText = 'position:fixed;right:12px;bottom:46px;z-index:99;font:12px system-ui;padding:5px 10px;border:1px solid #9aa7b8;border-radius:8px;background:#fff;color:#33465c;cursor:pointer;opacity:.85'; b.onclick = () => { delete LS.gcDemoDB; sessionStorage.removeItem('gcSid'); location.reload(); }; document.body.appendChild(b); };
   if (document.body) addReset(); else document.addEventListener('DOMContentLoaded', addReset);
   window.fetch = async function (input, init) {
     const url = typeof input === 'string' ? input : input.url;
