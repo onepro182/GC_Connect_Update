@@ -104,13 +104,13 @@ function shell() {
     if (!g) return it.map((x) => `<a class="top1" href="${x[3]}" data-r="${x[0]}" title="${x[1]}"><span class="tile">${ico(x[2])}</span><span class="tx">${x[1]}</span></a>`).join('');
     return `<div class="sg" data-g="${gid}"><button class="gh" type="button" title="${g}" data-first="${it[0][3]}"><span class="tile">${ico(GICO[g] || 'file')}</span><span class="tx">${g}</span><span class="cv">${ico('chev')}</span></button><div class="sub">${it.map((x) => `<a href="${x[3]}" data-r="${x[0]}" title="${x[1]}"><span class="tx">${x[1]}</span></a>`).join('')}</div></div>`; }).join('');
   const soc = S.params.societe || {}; const nom = soc.nom || 'Ma société'; const pays = GC.PAYS[S.params.pays] || GC.PAYS.DZ;
-  document.getElementById('app').innerHTML = `<div class="app"><aside class="side"><div class="brand"><img src="logo.png" alt=""><span class="tx">GC CONNECT</span></div><button class="sfold" id="sfold" title="Réduire / agrandir le menu">${ico('left')}</button><nav>${nav}</nav>
+  document.getElementById('app').innerHTML = `<div class="app"><aside class="side"><div class="brand"><img src="logo.png" alt=""><span class="tx">Gestion Commerciale</span></div><button class="sfold" id="sfold" title="Réduire / agrandir le menu">${ico('left')}</button><nav>${nav}</nav>
     <div class="sbot">${can('params') ? `<a href="#/parametres" data-r="parametres" title="Paramètres"><span class="tile">${ico('gear')}</span><span class="tx">Paramètres</span></a>` : ''}<a href="#" id="out" title="Se déconnecter"><span class="tile">${ico('out')}</span><span class="tx">Déconnecter</span></a></div></aside>
     <div class="main"><header class="top"><div class="co"><span class="cobadge">${avatar(nom)}<b>${esc(nom)}</b><small>${esc(pays.nom || '')}</small></span></div><span class="sp"></span>
       <button class="tbtn" id="bq" title="Devis en attente">${ico('file')}<span>Devis</span><i class="cnt" id="bdv" hidden></i></button><div class="alw"><button class="tbtn" id="ba" title="Alertes">${ico('bell')}<span>Alertes</span><i class="cnt bad" id="bal" hidden></i></button><div class="alp" id="alp" hidden></div></div>
       <span class="chip-user"><span class="av sm">${esc(initials(S.user.nom))}</span><span><b>${esc(S.user.nom)}</b><small>${esc(S.user.role)}</small></span></span></header>
     <div class="phead"><h1 id="ttl"></h1><div class="acts" id="acts"></div></div><div id="view"></div>
-    <footer class="foot"><span id="cp">© ${new Date().getFullYear()} GC CONNECT · CapNoor</span><span id="ver">${S.lic && S.lic.etat === 'essai' ? 'Essai : il reste ' + S.lic.reste_h + ' h · ' : ''}v${esc(S.version)}</span></footer></div></div>`;
+    <footer class="foot"><span id="cp">© ${new Date().getFullYear()} Gestion Commerciale · CapNoor</span><span id="ver">${S.lic && S.lic.etat === 'essai' ? 'Essai : il reste ' + S.lic.reste_h + ' h · ' : ''}v${esc(S.version)}</span></footer></div></div>`;
   $('#out').onclick = async (e) => { e.preventDefault(); if (await cfm('Se déconnecter ?', { ok: 'Déconnecter' })) { await POST('/auth/logout').catch(() => {}); S.user = null; showLogin(); } };
   $('#sfold').onclick = () => { const c = !document.body.classList.contains('sc'); document.body.classList.toggle('sc', c); localStorage.gcSide = c ? '1' : '0'; };
   $$('.gh').forEach((b) => (b.onclick = () => { const g = b.parentElement; if (document.body.classList.contains('sc')) { location.hash = b.dataset.first; return; } g.classList.toggle('open'); open[g.dataset.g] = g.classList.contains('open'); }));
@@ -136,21 +136,22 @@ async function boot() {
 }
 function showLock(l) {
   const why = l.etat === 'licence_expiree' ? 'Votre licence a expiré le ' + esc(l.expire) + '.' : 'La période d\'essai de 48 heures est terminée.';
-  document.getElementById('app').innerHTML = `<div class="login"><div class="l"><img src="logo.png" alt=""><h1>GC CONNECT</h1><p>${why} Vos données sont conservées. Saisissez une clé de licence pour continuer.</p></div>
+  document.getElementById('app').innerHTML = `<div class="login"><div class="l"><img src="logo.png" alt=""><h1>Gestion Commerciale</h1><p>${why} Vos données sont conservées. Saisissez une clé de licence pour continuer.</p></div>
   <div class="rr"><form id="kf"><h2>Licence</h2><label>Clé de licence<textarea name="cle" rows="4" required style="width:100%;font-family:monospace;font-size:12px" placeholder="GCL1...."></textarea></label>
   <button class="btn pri" style="height:40px;justify-content:center">Activer</button><div id="ke" class="bad"></div>${l.machine ? `<p style="color:var(--mut);font-size:12px">Identifiant de cet ordinateur : <b>${esc(l.machine)}</b></p>` : ''}<p style="color:var(--mut);font-size:12px">Pour obtenir une clé, contactez CapNoor.</p></form></div></div>`;
   const f = $('#kf'); f.onsubmit = async (e) => { e.preventDefault(); $('#ke').textContent = ''; try { await POST('/api/licence/activer', { cle: f.cle.value.trim() }); await boot(); } catch (x) { $('#ke').textContent = x.message; } };
 }
 function showLogin() {
-  document.getElementById('app').innerHTML = `<div class="login"><div class="l"><img src="logo.png" alt=""><h1>GC CONNECT</h1><p>Gestion commerciale: devis, factures, achats, stock et règlements, pour l'Algérie et le Maroc.</p></div>
-  <div class="rr"><form id="lf"><h2>Connexion</h2><label>Identifiant<input name="login" autocomplete="username" required></label><label>Mot de passe<span class="pw"><input name="password" type="password" autocomplete="current-password" required style="width:100%"><button type="button" id="eye" title="Afficher">${ico('eye')}</button></span></label>
-  <button class="btn pri" style="height:40px;justify-content:center">Se connecter</button><div id="le" class="bad"></div></form></div></div>`;
+  document.getElementById('app').innerHTML = `<div class="login"><div class="l"><div class="lt"><img src="logo.png" alt=""><h1>Gestion Commerciale</h1><p>Devis, factures, achats, stock et règlements, pour l'Algérie et le Maroc.</p>
+  <ul class="lf"><li>${ico('file')}<span>Devis, bons de livraison et factures</span></li><li>${ico('box')}<span>Stock et achats fournisseurs</span></li><li>${ico('money')}<span>Règlements et suivi des impayés</span></li></ul></div><small class="lc">Développé par Djamel · CapNoor</small></div>
+  <div class="rr"><form id="lf" class="lcard"><h2>Connexion</h2><p class="ls">Accédez à votre espace de gestion</p><label>Identifiant<span class="ic">${ico('user')}<input name="login" autocomplete="username" required></span></label><label>Mot de passe<span class="pw ic"><input name="password" type="password" autocomplete="current-password" required style="width:100%"><button type="button" id="eye" title="Afficher">${ico('eye')}</button></span></label>
+  <button class="btn pri lb">Se connecter</button><div id="le" class="bad"></div></form></div></div>`;
   const f = $('#lf'); $('#eye').onclick = () => { const i = f.password; i.type = i.type === 'password' ? 'text' : 'password'; };
   f.onsubmit = async (e) => { e.preventDefault(); $('#le').textContent = ''; try { await POST('/auth/login', { login: f.login.value.trim(), password: f.password.value }); await boot(); } catch (x) { $('#le').textContent = x.message; } };
   f.login.focus();
 }
 function showSetup() {
-  document.getElementById('app').innerHTML = `<div class="login"><div class="l"><img src="logo.png" alt=""><h1>GC CONNECT</h1><p>Bienvenue. Créez votre compte pour démarrer. Tout le reste se règle dans les Paramètres.</p></div>
+  document.getElementById('app').innerHTML = `<div class="login"><div class="l"><img src="logo.png" alt=""><h1>Gestion Commerciale</h1><p>Bienvenue. Créez votre compte pour démarrer. Tout le reste se règle dans les Paramètres.</p></div>
   <div class="rr"><form id="sf"><h2>Créer le compte administrateur</h2><label>Identifiant *<input name="login" autocomplete="username" required></label><label>Mot de passe * (10 caractères, lettres et chiffres)<span class="pw"><input name="password" type="password" autocomplete="new-password" required style="width:100%"><button type="button" id="eye" title="Afficher">${ico('eye')}</button></span></label>
   <label style="flex-direction:row;align-items:flex-start;gap:8px;color:var(--txt);font-size:13px"><input type="checkbox" name="demo" checked style="height:auto;margin-top:2px"><span>Charger des données de démonstration fictives (clients, articles, devis, factures, règlements). Elles pourront être supprimées ensuite.</span></label>
   <button class="btn pri" style="height:40px;justify-content:center">Créer et démarrer</button><div id="le" class="bad"></div><p style="color:var(--mut);font-size:12px;margin:0">Société, pays, TVA et logo se règlent ensuite dans Paramètres.</p></form></div></div>`;
