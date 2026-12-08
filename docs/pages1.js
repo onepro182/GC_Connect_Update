@@ -9,7 +9,9 @@ pages.accueil = async () => {
   setTop('Tableau de bord', '', 'accueil'); const D = await GET('/api/dashboard'); const C = cur(); const max = Math.max(1, ...D.mois.map((m) => Math.max(m.ventes, m.achats)));
   const mn = ['janv', 'févr', 'mars', 'avr', 'mai', 'juin', 'juil', 'août', 'sept', 'oct', 'nov', 'déc'];
   const nudge = !(S.params.societe && S.params.societe.nom) ? `<div class="note i">Complétez votre société (nom, identifiants légaux, pays, logo) : <a href="#/parametres/societe"><b>Paramètres › Société</b></a>. Ces informations sont imprimées sur vos documents.</div>` : '';
-  return { html: nudge + `<div class="kpis">
+  const vide = D.mois.every((m) => !m.ventes && !m.achats) && !((D.recents || D.derniers || []).length);
+  const demo = vide ? `<div class="note i">Aucune donnée pour le moment. <button class="btn sm" id="dd">Charger des données de démonstration</button> (clients, articles, devis, factures et règlements fictifs).</div>` : '';
+  return { html: demo + nudge + `<div class="kpis">
     <div class="card kpi"><small>Ventes du mois (HT)</small><b>${money(D.ca_mois)} ${C}</b><i>Année: ${money(D.ca_annee)} ${C}</i></div>
     <div class="card kpi"><small>Créances clients</small><b>${money(D.creances)} ${C}</b><i>${D.nb_clients} clients actifs</i></div>
     <div class="card kpi ${D.retard_n ? 'bad' : ''}"><small>Factures en retard</small><b>${D.retard_n}</b><i>${money(D.retard_montant)} ${C}</i></div>
@@ -23,7 +25,7 @@ pages.accueil = async () => {
       <li><span>Articles sous le seuil</span><b class="${D.stock_bas ? 'bad' : ''}">${D.stock_bas}</b></li></ul></div></div></div>
     <div class="grid2" style="margin-top:14px"><div class="card"><h2>Derniers documents</h2><div class="twrap" style="max-height:none"><table><tbody>${D.recents.map((d) => `<tr class="cl" data-go="#/doc/${d.id}"><td>${esc(TLAB[d.type])}</td><td>${esc(d.numero || 'brouillon')}</td><td>${esc(d.tiers_nom)}</td><td class="r">${money(d.total_net)} ${C}</td><td>${statutBadge(d)}</td></tr>`).join('') || '<tr><td class="empty">Aucun document</td></tr>'}</tbody></table></div></div>
     <div class="card"><h2>Meilleurs clients (année)</h2><div class="bd"><ul class="list">${D.top.map((t) => `<li><a href="#/tiers/fiche/${t.id}">${esc(t.nom)}</a><b>${money(t.v)} ${C}</b></li>`).join('') || '<li class="mut">Aucune vente</li>'}</ul></div></div></div>`,
-    bind: (v) => bindGo(v) };
+    bind: (v) => { bindGo(v); const b = $('#dd', v); if (b) b.onclick = async () => { try { await POST('/api/demo/charger'); ntf('Données de démonstration chargées.'); route(); } catch (e) { fail(e); } }; } };
 };
 function bindGo(v) { $$('[data-go]', v).forEach((r) => (r.onclick = (e) => { if (e.target.closest('a,button')) return; location.hash = r.dataset.go; })); }
 

@@ -122,9 +122,10 @@ function showLogin() {
 function showSetup() {
   document.getElementById('app').innerHTML = `<div class="login"><div class="l"><img src="logo.png" alt=""><h1>GC CONNECT</h1><p>Bienvenue. Créez votre compte pour démarrer. Tout le reste se règle dans les Paramètres.</p></div>
   <div class="rr"><form id="sf"><h2>Créer le compte administrateur</h2><label>Identifiant *<input name="login" autocomplete="username" required></label><label>Mot de passe * (10 caractères, lettres et chiffres)<span class="pw"><input name="password" type="password" autocomplete="new-password" required style="width:100%"><button type="button" id="eye" title="Afficher">${ico('eye')}</button></span></label>
+  <label style="flex-direction:row;align-items:flex-start;gap:8px;color:var(--txt);font-size:13px"><input type="checkbox" name="demo" checked style="height:auto;margin-top:2px"><span>Charger des données de démonstration fictives (clients, articles, devis, factures, règlements). Elles pourront être supprimées ensuite.</span></label>
   <button class="btn pri" style="height:40px;justify-content:center">Créer et démarrer</button><div id="le" class="bad"></div><p style="color:var(--mut);font-size:12px;margin:0">Société, pays, TVA et logo se règlent ensuite dans Paramètres.</p></form></div></div>`;
   const f = $('#sf'); $('#eye').onclick = () => { const i = f.password; i.type = i.type === 'password' ? 'text' : 'password'; };
-  f.onsubmit = async (e) => { e.preventDefault(); $('#le').textContent = ''; try { await POST('/auth/config', { login: f.login.value, password: f.password.value }); await boot(); } catch (x) { $('#le').textContent = x.message; } };
+  f.onsubmit = async (e) => { e.preventDefault(); $('#le').textContent = ''; try { await POST('/auth/config', { login: f.login.value, password: f.password.value, demo: f.demo.checked }); await boot(); } catch (x) { $('#le').textContent = x.message; } };
 }
 // ---- Aides diverses
 function csv(name, head, rows) {

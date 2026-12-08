@@ -257,6 +257,7 @@ async function handleAuth(req, res, url) {
     if (!/^[A-Za-z0-9._-]{3,30}$/.test(String(b.login || ''))) throw core.err('Identifiant: 3 à 30 caractères (lettres, chiffres, . _ -).');
     const pe = auth.checkPasswordPolicy(b.password); if (pe) throw core.err(pe);
     const id = tx(() => { setParam('pays', pays); setParam('societe', { nom: nom.slice(0, 120) }); setParam('timbre_actif', true); return Number(db.prepare("INSERT INTO users(login,nom,role,pass_hash) VALUES(?,?,'admin',?)").run(b.login.trim(), String(b.nom || b.login).trim().slice(0, 80), auth.hashPassword(b.password)).lastInsertRowid); });
+    if (b.demo) { tx(() => { const dm = require('./demo'); if (!(getParam('societe', {}) || {}).nom) dm.societe(core.pays()); dm.load(b.login.trim()); }); }
     log(b.login, 'config', 'premier lancement');
     const tok = auth.createSession(id); return send(res, 200, { ok: 1 }, { 'set-cookie': `${COOKIE}=${tok}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${auth.SESSION_MS / 1000}` });
   }
@@ -807,12 +808,14 @@ const ARTS = [
   ['Gants de travail', 'Hygiène & sécurité', 'paire', 120, 190, 'p'], ['Casque de chantier', 'Hygiène & sécurité', 'u', 450, 690, 'p'], ['Extincteur 6 kg', 'Hygiène & sécurité', 'u', 6200, 8200, 'p'], ['Gel hydroalcoolique 5 L', 'Hygiène & sécurité', 'bidon', 1500, 2100, 'p'], ['Masques (boîte 50)', 'Hygiène & sécurité', 'boîte', 300, 450, 'p'],
   ['Installation poste de travail', 'Services', 'forfait', 0, 3500, 's'], ['Maintenance mensuelle', 'Services', 'mois', 0, 6000, 's'], ['Livraison', 'Services', 'forfait', 0, 800, 's'], ['Formation utilisateurs (demi-journée)', 'Services', 'séance', 0, 9000, 's']
 ];
+function societe(pays) {
+  setParam('societe', { nom: NOMS[pays].societe, forme: 'SARL', adresse: '12 rue des Entrepreneurs', ville: NOMS[pays].villes[0], tel: NOMS[pays].tel, email: 'contact@exemple.test',
+    ...(pays === 'DZ' ? { rc: '00 B 0000000', nif: '000000000000000', nis: '000000000000000', ai: '00000000000' } : { rc: '00000', ice: '000000000000000', if_: '00000000', patente: '00000000', cnss: '0000000' }), banque: 'Banque (démo)', rib: '000 00000 00000000000 00' });
+}
 function setup() {
   const pays = process.env.GC_PAYS === 'MA' ? 'MA' : 'DZ';
   tx(() => {
-    setParam('pays', pays); setParam('timbre_actif', true);
-    setParam('societe', { nom: NOMS[pays].societe, forme: 'SARL', adresse: '12 rue des Entrepreneurs', ville: NOMS[pays].villes[0], tel: NOMS[pays].tel, email: 'contact@exemple.test',
-      ...(pays === 'DZ' ? { rc: '00 B 0000000', nif: '000000000000000', nis: '000000000000000', ai: '00000000000' } : { rc: '00000', ice: '000000000000000', if_: '00000000', patente: '00000000', cnss: '0000000' }), banque: 'Banque (démo)', rib: '000 00000 00000000000 00' });
+    setParam('pays', pays); setParam('timbre_actif', true); societe(pays);
     db.prepare("INSERT INTO users(login,nom,role,pass_hash) VALUES('admin','Administrateur','admin',?)").run(auth.hashPassword(process.env.GC_DEMO_PASS || 'Demo2026gc'));
   });
   load('admin');
@@ -871,7 +874,7 @@ function load(user) {
   });
   db.prepare("INSERT INTO journal(user_login,action,detail) VALUES(?,?,?)").run(user, 'demo.charger', 'données fictives');
 }
-module.exports = { setup, load };
+module.exports = { setup, load, societe };
 
 });
 __gcDef("./licence",function(module,exports,require,__dirname,__filename){// Licence GC CONNECT: cle signee Ed25519, la cle publique seule est dans l'application.
@@ -945,7 +948,7 @@ function activer(key) {
 module.exports = { statut, activer, verify, machineId };
 
 });
-__gcDef("./package.json",function(module,exports,require,__dirname,__filename){module.exports={"version":"0.1.2"};
+__gcDef("./package.json",function(module,exports,require,__dirname,__filename){module.exports={"version":"0.1.3"};
 });
 __gcDef("./update",function(module,exports,require,__dirname,__filename){module.exports={check(){throw new Error("Non disponible dans la démonstration en ligne.")},apply(){throw new Error("Non disponible dans la démonstration en ligne.")}};
 });
