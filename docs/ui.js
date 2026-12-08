@@ -8,7 +8,7 @@ const cur = () => (GC.PAYS[S.params.pays] || GC.PAYS.DZ).symbole;
 const dfr = (d) => (d && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '');
 const today = () => new Date().toISOString().slice(0, 10);
 const ICO = {
-  home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10', file: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', users: 'M16 11a4 4 0 100-8 4 4 0 000 8zM3 21v-1a6 6 0 0112 0v1M17 14a5 5 0 014 5v2',
+  search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM21 21l-5-5', home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10', file: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', users: 'M16 11a4 4 0 100-8 4 4 0 000 8zM3 21v-1a6 6 0 0112 0v1M17 14a5 5 0 014 5v2',
   box: 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10', truck: 'M2 6h11v10H2zM13 9h5l3 3v4h-8M6 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z',
   cart: 'M3 4h3l2 11h10l2-8H7M9 20a1 1 0 100-2 1 1 0 000 2zM17 20a1 1 0 100-2 1 1 0 000 2z', money: 'M3 6h18v12H3zM12 15a3 3 0 100-6 3 3 0 000 6z', chart: 'M4 20V10M10 20V4M16 20v-8M22 20H2',
   gear: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 00-2-1.2L14.2 3h-4l-.4 2.7a7 7 0 00-2 1.2l-2.3-1-2 3.4 2 1.5a7 7 0 000 2.4l-2 1.5 2 3.4 2.3-1a7 7 0 002 1.2l.4 2.7h4l.4-2.7a7 7 0 002-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z',
@@ -80,7 +80,7 @@ window.addEventListener('hashchange', route);
 // ---- Mise en page
 const MENU = [
   ['', [['accueil', 'Tableau de bord', 'home', '#/']]],
-  ['Ventes', [['devis', 'Devis', 'file', '#/docs/devis', 'ventes'], ['commande', 'Commandes clients', 'file', '#/docs/commande', 'ventes'], ['bl', 'Bons de livraison', 'truck', '#/docs/bl', 'ventes'], ['facture', 'Factures', 'money', '#/docs/facture', 'ventes'], ['avoir', 'Avoirs', 'file', '#/docs/avoir', 'ventes']]],
+  ['Ventes', [['devis', 'Devis', 'file', '#/docs/devis', 'ventes'], ['commande', 'Commandes clients', 'file', '#/docs/commande', 'ventes'], ['bl', 'Bons de livraison', 'truck', '#/docs/bl', 'ventes'], ['facture', 'Factures', 'money', '#/docs/facture', 'ventes'], ['avoir', 'Avoirs', 'file', '#/docs/avoir', 'ventes'], ['caisse', 'Caisse', 'cart', '#/caisse', 'ventes']]],
   ['Achats', [['achat_commande', 'Commandes fournisseurs', 'cart', '#/docs/achat_commande', 'achats'], ['achat_reception', 'Réceptions', 'truck', '#/docs/achat_reception', 'achats'], ['achat_facture', 'Factures fournisseurs', 'money', '#/docs/achat_facture', 'achats'], ['achat_avoir', 'Avoirs fournisseurs', 'money', '#/docs/achat_avoir', 'achats']]],
   ['Tiers', [['clients', 'Clients', 'users', '#/tiers/client', 'tiers'], ['fournisseurs', 'Fournisseurs', 'users', '#/tiers/fournisseur', 'tiers']]],
   ['Stock', [['articles', 'Articles', 'box', '#/articles', 'articles'], ['stock', 'Stock', 'box', '#/stock', 'stock']]],

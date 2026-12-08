@@ -218,3 +218,18 @@ html[data-theme=societe] .toast div{border-radius:2px}
 .lcard .btn.pri,.lcard .lb{background:linear-gradient(180deg,#3fb4ff,#1a8cf0)!important;border:0!important;border-radius:999px!important;color:#fff!important;font-weight:700;box-shadow:0 6px 24px rgba(40,150,255,.45)}
 .lcard .note{border-radius:12px}
 .lcard .bad,.lcard #le{color:#ffb4ae}
+
+/* ---- 0.5.0 caisse */
+.pos{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:14px;align-items:start}
+@media(max-width:1000px){.pos{grid-template-columns:1fr}}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.pcard{display:flex;flex-direction:column;gap:4px;text-align:left;padding:10px 12px;border:1px solid var(--line);background:var(--panel);cursor:pointer;min-height:92px;border-radius:var(--rad)}
+.pcard:hover{border-color:var(--acc);background:var(--soft)}.pcard b{color:var(--hi);font-size:13px;line-height:1.25}.pcard small{color:var(--mut);font-size:11px}.pcard .pp{margin-top:auto;font-weight:700;color:var(--acc2)}
+.posr{position:sticky;top:70px}
+.plines{max-height:calc(100svh - 440px);min-height:120px;overflow:auto}
+.pl{display:grid;grid-template-columns:1fr auto 84px 30px;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.pn{font-size:13px;font-weight:600;color:var(--hi)}.pn small{display:block;color:var(--mut);font-weight:400;font-size:11px}
+.pq{display:flex;align-items:center;gap:3px}.pq input{width:46px;height:28px;text-align:center;padding:0}.pq .ib{margin:0;width:26px;height:28px}.pt{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.ptot{display:flex;justify-content:space-between;align-items:baseline;padding:12px 0 2px;font-size:13px}.ptot b{font-size:26px;color:var(--hi)}
+.prd{margin-top:8px;color:var(--mut)}.prd b{color:var(--ok);font-size:16px}
+.tool .ic input[type=search]#pq{width:100%}

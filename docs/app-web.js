@@ -227,6 +227,8 @@ R('PUT', '/api/users/:id', 'params', true, (c) => {
   if (!actif) auth.destroyUserSessions(id); log(c.u.login, 'user.modif', u.login); return { ok: 1 };
 });
 R('GET', '/api/journal', 'params', true, (c) => { const q = String((c.q && c.q.q) || '').trim(); const u = String((c.q && c.q.u) || '').trim(); const w = ['1=1'], a = []; if (q) { w.push('(action LIKE ? OR detail LIKE ?)'); a.push('%' + q + '%', '%' + q + '%'); } if (u) { w.push('user_login=?'); a.push(u); } return db.prepare('SELECT * FROM journal WHERE ' + w.join(' AND ') + ' ORDER BY id DESC LIMIT 500').all(...a); });
+R('POST', '/api/caisse/vente', 'ventes', true, (c) => { if (!can(c.u, 'paiements', true)) throw core.err('Droits insuffisants.', 403); return core.caisseVente(c.b, c.u.login); });
+R('GET', '/api/caisse/jour', 'ventes', false, (c) => core.caisseJour(c.q.date));
 R('GET', '/api/roles', 'params', false, () => ROLES);
 R('POST', '/api/mot-de-passe', 'any', false, (c) => {
   const u = db.prepare('SELECT * FROM users WHERE id=?').get(c.u.id); if (!auth.verifyPassword(String(c.b.ancien || ''), u.pass_hash)) throw core.err('Mot de passe actuel incorrect.');
@@ -829,7 +831,29 @@ function rapJournal(from, to) {
   const tot = rows.reduce((s, r) => ({ ht: s.ht + r.ht, tva: s.tva + r.tva, timbre: s.timbre + r.timbre, net: s.net + r.net }), { ht: 0, tva: 0, timbre: 0, net: 0 });
   return { from, to, docs: rows.map((r) => ({ ...r, ht: r2(r.ht), tva: r2(r.tva), net: r2(r.net) })), total: { ht: r2(tot.ht), tva: r2(tot.tva), timbre: r2(tot.timbre), net: r2(tot.net) } };
 }
-module.exports = { TYPES, CONVERT, MODES, err, today, pays, tiersSave, tiersDelete, tiersList, tiersGet, releve, articleSave, articleDelete, articleList, stockAjust, mouvements, stockOf, categorieId,
+
+// ---------- Caisse (vente comptoir) ----------
+function caisseTiers() { const t = db.prepare("SELECT id FROM tiers WHERE code='COMPTOIR'").get(); if (t) return t.id; return Number(db.prepare("INSERT INTO tiers(type,code,nom) VALUES('client','COMPTOIR','Client comptoir')").run().lastInsertRowid); }
+function caisseVente(b, user) {
+  return tx(() => {
+    const src = Array.isArray(b.lignes) ? b.lignes : []; if (!src.length) throw err('Le ticket est vide.');
+    const lignes = src.map((l) => { const a = db.prepare('SELECT * FROM articles WHERE id=? AND actif=1').get(+l.article_id); if (!a) throw err('Article introuvable.'); const q = num(l.qte); if (!(q > 0)) throw err('Quantité invalide.'); return { article_id: a.id, designation: a.designation, qte: q, unite: a.unite, pu: a.prix_vente, remise_pct: Math.min(100, Math.max(0, num(l.remise_pct))), tva: a.tva }; });
+    const mode = MODES.includes(b.mode) ? b.mode : 'especes';
+    const id = docSave({ type: 'facture', tiers_id: caisseTiers(), date: today(), mode_reglement: mode, reference: 'Caisse', lignes }, null, user);
+    const numero = docValider(id, user); const d = docGet(id);
+    const recu = mode === 'especes' && b.recu !== undefined && b.recu !== '' ? num(b.recu) : d.total_net;
+    if (recu < d.total_net - 0.004) throw err('Montant reçu insuffisant.');
+    paiementAdd(id, { montant: d.total_net, mode, date: today() }, user);
+    return { id, numero, total: d.total_net, recu: r2(recu), rendu: r2(Math.max(0, recu - d.total_net)), mode };
+  });
+}
+function caisseJour(date) {
+  const j = validDate(date) ? date : today();
+  const tk = db.prepare("SELECT d.id,d.numero,d.total_net,d.mode_reglement mode,d.cree FROM docs d WHERE d.type='facture' AND d.reference='Caisse' AND d.statut='valide' AND d.date=? ORDER BY d.id DESC").all(j);
+  const par = {}; let total = 0; for (const t of tk) { par[t.mode || 'especes'] = r2((par[t.mode || 'especes'] || 0) + t.total_net); total = r2(total + t.total_net); }
+  return { date: j, n: tk.length, total, par, tickets: tk.slice(0, 30) };
+}
+module.exports = { caisseVente, caisseJour, TYPES, CONVERT, MODES, err, today, pays, tiersSave, tiersDelete, tiersList, tiersGet, releve, articleSave, articleDelete, articleList, stockAjust, mouvements, stockOf, categorieId,
   docSave, docGet, docList, docValider, docSupprimer, docStatut, docConvertir, docDupliquer, paiementAdd, paiementDelete, paiementAvance, paiementsList, dashboard, rapVentes, rapTva, rapCreances, rapTop, rapStock, rapTimbre, relanceAdd, relancesList, rapMarges, rapJournal };
 
 });
@@ -992,7 +1016,7 @@ function activer(key) {
 module.exports = { statut, activer, verify, machineId };
 
 });
-__gcDef("./package.json",function(module,exports,require,__dirname,__filename){module.exports={"version":"0.4.1"};
+__gcDef("./package.json",function(module,exports,require,__dirname,__filename){module.exports={"version":"0.5.0"};
 });
 __gcDef("./update",function(module,exports,require,__dirname,__filename){module.exports={check(){throw new Error("Non disponible dans la démonstration en ligne.")},apply(){throw new Error("Non disponible dans la démonstration en ligne.")}};
 });
