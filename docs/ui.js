@@ -100,9 +100,9 @@ async function refreshAlerts(force) {
 }
 function shell() {
   const open = (S.open = S.open || {}); const collapsed = localStorage.gcSide === '1'; document.body.classList.toggle('sc', collapsed);
-  const nav = MENU.map(([g, items]) => { const it = items.filter((x) => !x[4] || can(x[4])); if (!it.length) return ''; const gid = g || 'accueil';
-    if (!g) return it.map((x) => `<a class="top1" href="${x[3]}" data-r="${x[0]}" title="${x[1]}"><span class="tile">${ico(x[2])}</span><span class="tx">${x[1]}</span></a>`).join('');
-    return `<div class="sg" data-g="${gid}"><button class="gh" type="button" title="${g}" data-first="${it[0][3]}"><span class="tile">${ico(GICO[g] || 'file')}</span><span class="tx">${g}</span><span class="cv">${ico('chev')}</span></button><div class="sub">${it.map((x) => `<a href="${x[3]}" data-r="${x[0]}" title="${x[1]}"><span class="tx">${x[1]}</span></a>`).join('')}</div></div>`; }).join('');
+  const nav = MENU.map(([g, items]) => { const it = items.filter((x) => !x[4] || can(x[4])); if (!it.length) return ''; const gid = g || 'accueil'; const lab = !g ? '<div class="lbl">Accueil</div>' : (g === 'Ventes' ? '<div class="lbl">Espaces</div>' : '');
+    if (!g) return lab + it.map((x) => `<a class="top1" href="${x[3]}" data-r="${x[0]}" title="${x[1]}"><span class="tile">${ico(x[2])}</span><span class="tx">${x[1]}</span></a>`).join('');
+    return lab + `<div class="sg" data-g="${gid}"><button class="gh" type="button" title="${g}" data-first="${it[0][3]}"><span class="tile">${ico(GICO[g] || 'file')}</span><span class="tx">${g}</span><span class="cv">${ico('chev')}</span></button><div class="sub">${it.map((x) => `<a href="${x[3]}" data-r="${x[0]}" title="${x[1]}"><span class="tx">${x[1]}</span></a>`).join('')}</div></div>`; }).join('');
   const soc = S.params.societe || {}; const nom = soc.nom || 'Ma société'; const pays = GC.PAYS[S.params.pays] || GC.PAYS.DZ;
   document.getElementById('app').innerHTML = `<div class="app"><aside class="side"><div class="brand"><img src="logo.png" alt=""><span class="tx">Gestion Commerciale</span></div><button class="sfold" id="sfold" title="Réduire / agrandir le menu">${ico('left')}</button><nav>${nav}</nav>
     <div class="sbot">${can('params') ? `<a href="#/parametres" data-r="parametres" title="Paramètres"><span class="tile">${ico('gear')}</span><span class="tx">Paramètres</span></a>` : ''}<a href="#" id="out" title="Se déconnecter"><span class="tile">${ico('out')}</span><span class="tx">Déconnecter</span></a></div></aside>

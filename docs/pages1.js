@@ -12,11 +12,11 @@ pages.accueil = async () => {
   const vide = D.mois.every((m) => !m.ventes && !m.achats) && !((D.recents || D.derniers || []).length);
   const demo = vide ? `<div class="note i">Aucune donnée pour le moment. <button class="btn sm" id="dd">Charger des données de démonstration</button> (clients, articles, devis, factures et règlements fictifs).</div>` : '';
   return { html: demo + nudge + `<div class="kpis">
-    <div class="card kpi"><small>Ventes du mois (HT)</small><b>${money(D.ca_mois)} ${C}</b><i>Année: ${money(D.ca_annee)} ${C}</i></div>
-    <div class="card kpi"><small>Créances clients</small><b>${money(D.creances)} ${C}</b><i>${D.nb_clients} clients actifs</i></div>
-    <div class="card kpi ${D.retard_n ? 'bad' : ''}"><small>Factures en retard</small><b>${D.retard_n}</b><i>${money(D.retard_montant)} ${C}</i></div>
-    <div class="card kpi"><small>Dettes fournisseurs</small><b>${money(D.dettes)} ${C}</b><i>&nbsp;</i></div>
-    <div class="card kpi ${D.stock_bas ? 'warn' : ''}"><small>Articles sous le seuil</small><b>${D.stock_bas}</b><i>${D.nb_articles} articles</i></div></div>
+    <div class="card kpi"><span class="ki">${ico('chart')}</span><div><small>Ventes du mois (HT)</small><b>${money(D.ca_mois)} ${C}</b><i>Année: ${money(D.ca_annee)} ${C}</i></div></div>
+    <div class="card kpi"><span class="ki">${ico('users')}</span><div><small>Créances clients</small><b>${money(D.creances)} ${C}</b><i>${D.nb_clients} clients actifs</i></div></div>
+    <div class="card kpi ${D.retard_n ? 'bad' : ''}"><span class="ki">${ico('file')}</span><div><small>Factures en retard</small><b>${D.retard_n}</b><i>${money(D.retard_montant)} ${C}</i></div></div>
+    <div class="card kpi"><span class="ki">${ico('cart')}</span><div><small>Dettes fournisseurs</small><b>${money(D.dettes)} ${C}</b><i>&nbsp;</i></div></div>
+    <div class="card kpi ${D.stock_bas ? 'warn' : ''}"><span class="ki">${ico('box')}</span><div><small>Articles sous le seuil</small><b>${D.stock_bas}</b><i>${D.nb_articles} articles</i></div></div></div>
     <div class="grid2"><div class="card"><h2>Ventes et achats, 12 derniers mois (HT)</h2><div class="chart">${D.mois.map((m) => `<div class="col" title="${m.mois}: ventes ${money(m.ventes)}, achats ${money(m.achats)}"><div class="bars"><i style="height:${Math.round(m.ventes / max * 100)}%"></i><i class="a" style="height:${Math.round(m.achats / max * 100)}%"></i></div><small>${mn[+m.mois.slice(5) - 1]}</small></div>`).join('')}</div><div class="legend"><span><i></i>Ventes</span><span><i class="a"></i>Achats</span></div></div>
     <div class="card"><h2>À traiter</h2><div class="bd"><ul class="list">
       <li><span>Devis en attente</span><b>${D.devis_ouverts} · ${money(D.devis_montant)} ${C}</b></li>
