@@ -188,6 +188,8 @@ R('POST', '/api/depots', 'stock', true, (c) => ({ id: core.depotSave(c.b, null, 
 R('PUT', '/api/depots/:id', 'stock', true, (c) => ({ id: core.depotSave(c.b, ID(c), c.u.login) }));
 R('GET', '/api/stock/depots', 'stock', false, () => core.stockDepots());
 R('POST', '/api/stock/transfert', 'stock', true, (c) => { core.stockTransfert(c.b, c.u.login); return { ok: 1 }; });
+R('GET', '/api/cheques/modeles', 'paiements', false, () => core.chequeModeles());
+R('PUT', '/api/cheques/modeles', 'paiements', true, (c) => core.chequeModelesSave(c.b));
 // Documents
 const needType = (c, write) => { const t = c.q.type || (c.b && c.b.type); if (t) { const m = modOfType(t); if (!can(c.u, m, write)) throw core.err('Droits insuffisants.', 403); } else if (!can(c.u, 'ventes', false) && !can(c.u, 'achats', false)) throw core.err('Droits insuffisants.', 403); };
 R('GET', '/api/docs', 'any', false, (c) => { if (c.q.type) needType(c, false); else if (c.q.sens === 'achat') { if (!can(c.u, 'achats')) throw core.err('Droits insuffisants.', 403); } else if (c.q.sens === 'vente') { if (!can(c.u, 'ventes')) throw core.err('Droits insuffisants.', 403); } else if (!can(c.u, 'ventes') || !can(c.u, 'achats')) throw core.err('Droits insuffisants.', 403); return core.docList(c.q); });
@@ -774,6 +776,15 @@ function paiementAvance(b, user) { // acompte / avance sans document
   db.prepare('INSERT INTO paiements(doc_id,tiers_id,date,montant,mode,reference,sens,note,par) VALUES(NULL,?,?,?,?,?,?,?,?)').run(t.id, validDate(b.date) ? b.date : today(), m, b.mode, str(b.reference, 80), sens, str(b.note, 200) || 'Avance / règlement global', user);
   log(user, 'paiement.avance', t.nom + ' ' + m);
 }
+function chequeModeles() { const r = getParam('cheque_modeles', []); return Array.isArray(r) ? r : []; }
+function chequeModelesSave(b) {
+  if (!Array.isArray(b) || !b.length || b.length > 30) throw err('Modèles invalides.');
+  const n = (v, lo, hi, d) => { v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; }; const ids = new Set();
+  const out = b.map((m, i) => { let id = str(m.id, 20).replace(/[^A-Za-z0-9_-]/g, '') || 'm' + i; while (ids.has(id)) id += 'x'; ids.add(id); const champs = {};
+    for (const k of ['montant', 'lettres1', 'lettres2', 'benef', 'lieu', 'date']) { const c = (m.champs || {})[k] || {}; champs[k] = { x: n(c.x, -50, 400, 10), y: n(c.y, -50, 300, 10), w: n(c.w, 5, 300, 60), s: n(c.s, 5, 30, 10) }; }
+    return { id, verif: ['format', 'inconnu'].includes(m.verif) ? m.verif : '', nom: str(m.nom, 50) || 'Modèle ' + (i + 1), l: n(m.l, 50, 400, 175), h: n(m.h, 30, 300, 80), dx: n(m.dx, -30, 30, 0), dy: n(m.dy, -30, 30, 0), champs }; });
+  db.setParam('cheque_modeles', out); return out;
+}
 function paiementsList(q) {
   const w = ['1=1'], a = [];
   if (q.from) { w.push('p.date>=?'); a.push(q.from); } if (q.to) { w.push('p.date<=?'); a.push(q.to); } if (q.sens) { w.push('p.sens=?'); a.push(q.sens); }
@@ -893,7 +904,7 @@ function caisseJour(date) {
   return { date: j, n: tk.length, total, par, tickets: tk.slice(0, 30) };
 }
 module.exports = { caisseVente, caisseJour, TYPES, CONVERT, MODES, err, today, pays, tiersSave, tiersDelete, tiersList, tiersGet, releve, articleSave, articleDelete, articleList, depotsList, depotSave, stockDepots, stockTransfert, stockAjust, mouvements, stockOf, categorieId,
-  docSave, docGet, docList, docValider, docSupprimer, docStatut, docConvertir, docDupliquer, paiementAdd, paiementDelete, paiementAvance, paiementsList, dashboard, rapVentes, rapTva, rapCreances, rapTop, rapStock, rapTimbre, relanceAdd, relancesList, rapMarges, rapJournal };
+  docSave, docGet, docList, docValider, docSupprimer, docStatut, docConvertir, docDupliquer, paiementAdd, paiementDelete, paiementAvance, paiementsList, chequeModeles, chequeModelesSave, dashboard, rapVentes, rapTva, rapCreances, rapTop, rapStock, rapTimbre, relanceAdd, relancesList, rapMarges, rapJournal };
 
 });
 __gcDef("./demo",function(module,exports,require,__dirname,__filename){// Donnees fictives (demonstration). Aucune donnee reelle. Utilisees pour l'essai en ligne et la demo locale.
@@ -1058,7 +1069,7 @@ function activer(key) {
 module.exports = { statut, activer, verify, machineId };
 
 });
-__gcDef("./package.json",function(module,exports,require,__dirname,__filename){module.exports={"version":"0.6.0"};
+__gcDef("./package.json",function(module,exports,require,__dirname,__filename){module.exports={"version":"0.7.0"};
 });
 __gcDef("./update",function(module,exports,require,__dirname,__filename){module.exports={check(){throw new Error("Non disponible dans la démonstration en ligne.")},apply(){throw new Error("Non disponible dans la démonstration en ligne.")}};
 });
