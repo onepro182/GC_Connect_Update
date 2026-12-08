@@ -94,15 +94,18 @@
   }
   const toResponse = (r) => new Response(r.data, { status: r.code, headers: { 'Content-Type': String(r.headers['content-type'] || 'application/json') } });
   const realFetch = window.fetch.bind(window);
+  if (LS.gcDemoVer !== '2') { delete LS.gcDemoDB; LS.gcDemoVer = '2'; }
   const q = new URLSearchParams(location.search); if (q.get('pays') === 'MA' || q.get('pays') === 'DZ') { LS.gcPays = q.get('pays'); delete LS.gcDemoDB; sessionStorage.removeItem('gcSid'); jar = ''; history.replaceState(null, '', location.pathname); }
   async function boot() {
     SQL = await window.initSqlJs({ locateFile: (f) => './' + f });
-    window.__GC_WEB = true; window.process.env.GC_PAYS = LS.gcPays || 'DZ'; window.process.env.GC_NOLIC = '1';
+    window.__GC_WEB = true; window.process.env.GC_PAYS = LS.gcPays || 'DZ'; window.process.env.GC_NOLIC = '1'; window.process.env.GC_DEMO_PASS = 'admin';
     req('./server');
     if (DBI.fresh) { req('./demo').setup(); DBI.save(); }
     return true;
   }
   const ready = boot();
+  const addReset = () => { const b = document.createElement('button'); b.textContent = 'Réinitialiser la démo'; b.title = 'Remet les données fictives de départ'; b.style.cssText = 'position:fixed;left:10px;bottom:10px;z-index:99;font:12px system-ui;padding:5px 10px;border:1px solid #9aa7b8;border-radius:8px;background:#fff;color:#33465c;cursor:pointer;opacity:.85'; b.onclick = () => { delete LS.gcDemoDB; sessionStorage.removeItem('gcSid'); location.reload(); }; document.body.appendChild(b); };
+  if (document.body) addReset(); else document.addEventListener('DOMContentLoaded', addReset);
   window.fetch = async function (input, init) {
     const url = typeof input === 'string' ? input : input.url;
     if (!/^\/(api|auth)\//.test(url)) return realFetch(input, init);
@@ -948,7 +951,7 @@ function activer(key) {
 module.exports = { statut, activer, verify, machineId };
 
 });
-__gcDef("./package.json",function(module,exports,require,__dirname,__filename){module.exports={"version":"0.2.1"};
+__gcDef("./package.json",function(module,exports,require,__dirname,__filename){module.exports={"version":"0.2.2"};
 });
 __gcDef("./update",function(module,exports,require,__dirname,__filename){module.exports={check(){throw new Error("Non disponible dans la démonstration en ligne.")},apply(){throw new Error("Non disponible dans la démonstration en ligne.")}};
 });
