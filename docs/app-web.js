@@ -193,6 +193,7 @@ R('PUT', '/api/docs/:id', 'any', false, (c) => { docMod(c, true); return { id: c
 R('DELETE', '/api/docs/:id', 'any', false, (c) => { docMod(c, true); core.docSupprimer(ID(c), c.u.login); return { ok: 1 }; });
 R('POST', '/api/docs/:id/valider', 'any', false, (c) => { docMod(c, true); return { numero: core.docValider(ID(c), c.u.login) }; });
 R('POST', '/api/docs/:id/statut', 'any', false, (c) => { docMod(c, true); core.docStatut(ID(c), String(c.b.statut), c.u.login); return { ok: 1 }; });
+R('POST', '/api/docs/:id/dupliquer', 'any', false, (c) => { const d = docMod(c, true); return { id: core.docDupliquer(ID(c), c.u.login) }; });
 R('POST', '/api/docs/:id/convertir', 'any', false, (c) => { const d = docMod(c, true); const vers = String(c.b.vers); if (core.TYPES[vers] && !can(c.u, modOfType(vers), true)) throw core.err('Droits insuffisants.', 403); return { id: core.docConvertir(ID(c), vers, c.u.login) }; });
 R('POST', '/api/docs/:id/paiements', 'paiements', true, (c) => { docMod(c, true); return { id: core.paiementAdd(ID(c), c.b, c.u.login) }; });
 R('GET', '/api/paiements', 'paiements', false, (c) => core.paiementsList(c.q));
@@ -701,6 +702,10 @@ function docConvertir(id, vers, user, date) {
   if (d.type === 'devis' && d.statut === 'valide') db.prepare("UPDATE docs SET statut='accepte' WHERE id=?").run(id);
   return nid;
 }
+function docDupliquer(id, user) {
+  const d = docGet(id); if (!d) throw err('Document introuvable.', 404);
+  return docSave({ type: d.type, tiers_id: d.tiers_id, date: today(), remise_pct: d.remise_pct, mode_reglement: d.mode_reglement, reference: '', notes: d.notes, stock_effet: 1, lignes: d.lignes }, null, user);
+}
 function paiementAdd(docId, b, user) {
   return tx(() => {
     const d = docGet(docId); if (!d) throw err('Document introuvable.', 404);
@@ -822,7 +827,7 @@ function rapJournal(from, to) {
   return { from, to, docs: rows.map((r) => ({ ...r, ht: r2(r.ht), tva: r2(r.tva), net: r2(r.net) })), total: { ht: r2(tot.ht), tva: r2(tot.tva), timbre: r2(tot.timbre), net: r2(tot.net) } };
 }
 module.exports = { TYPES, CONVERT, MODES, err, today, pays, tiersSave, tiersDelete, tiersList, tiersGet, releve, articleSave, articleDelete, articleList, stockAjust, mouvements, stockOf, categorieId,
-  docSave, docGet, docList, docValider, docSupprimer, docStatut, docConvertir, paiementAdd, paiementDelete, paiementAvance, paiementsList, dashboard, rapVentes, rapTva, rapCreances, rapTop, rapStock, rapTimbre, relanceAdd, relancesList, rapMarges, rapJournal };
+  docSave, docGet, docList, docValider, docSupprimer, docStatut, docConvertir, docDupliquer, paiementAdd, paiementDelete, paiementAvance, paiementsList, dashboard, rapVentes, rapTva, rapCreances, rapTop, rapStock, rapTimbre, relanceAdd, relancesList, rapMarges, rapJournal };
 
 });
 __gcDef("./demo",function(module,exports,require,__dirname,__filename){// Donnees fictives (demonstration). Aucune donnee reelle. Utilisees pour l'essai en ligne et la demo locale.
@@ -984,7 +989,7 @@ function activer(key) {
 module.exports = { statut, activer, verify, machineId };
 
 });
-__gcDef("./package.json",function(module,exports,require,__dirname,__filename){module.exports={"version":"0.3.0"};
+__gcDef("./package.json",function(module,exports,require,__dirname,__filename){module.exports={"version":"0.3.1"};
 });
 __gcDef("./update",function(module,exports,require,__dirname,__filename){module.exports={check(){throw new Error("Non disponible dans la démonstration en ligne.")},apply(){throw new Error("Non disponible dans la démonstration en ligne.")}};
 });
