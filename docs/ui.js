@@ -30,7 +30,7 @@ const GET = (u) => api('GET', u), POST = (u, b) => api('POST', u, b || {}), PUT 
 const qs = (o) => Object.entries(o).filter(([, v]) => v !== '' && v != null).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
 
 // ---- Fenêtres de l'application (aucun confirm/alert/prompt natif)
-function ntf(msg, err) { let t = $('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.appendChild(t); } const d = document.createElement('div'); if (err) d.className = 'e'; d.textContent = msg; t.appendChild(d); setTimeout(() => d.remove(), err ? 6000 : 3200); }
+function ntf(msg, err) { let t = $('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.appendChild(t); } Array.from(t.children).forEach((c) => { if (c.textContent === msg) c.remove(); }); const d = document.createElement('div'); if (err) d.className = 'e'; d.textContent = msg; t.appendChild(d); setTimeout(() => d.remove(), err ? 6000 : 3200); }
 const fail = (e) => { if (!e.silent) ntf(e.message || String(e), true); };
 function appDlg({ title, html, buttons, width, onOpen }) {
   return new Promise((ok) => {
