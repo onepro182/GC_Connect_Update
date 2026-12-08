@@ -1,8 +1,8 @@
 'use strict';
 const DT = { devis: ['Devis', 'Nouveau devis', 'ventes'], commande: ['Commandes clients', 'Nouvelle commande', 'ventes'], bl: ['Bons de livraison', 'Nouveau bon de livraison', 'ventes'], facture: ['Factures', 'Nouvelle facture', 'ventes'], avoir: ['Avoirs', 'Nouvel avoir', 'ventes'],
-  achat_commande: ['Commandes fournisseurs', 'Nouvelle commande', 'achats'], achat_reception: ['Réceptions', 'Nouvelle réception', 'achats'], achat_facture: ['Factures fournisseurs', 'Nouvelle facture', 'achats'] };
-const TLAB = { devis: 'Devis', commande: 'Bon de commande', bl: 'Bon de livraison', facture: 'Facture', avoir: 'Avoir', achat_commande: 'Commande fournisseur', achat_reception: 'Bon de réception', achat_facture: 'Facture fournisseur' };
-const PAYABLE = ['facture', 'avoir', 'achat_facture'];
+  achat_commande: ['Commandes fournisseurs', 'Nouvelle commande', 'achats'], achat_reception: ['Réceptions', 'Nouvelle réception', 'achats'], achat_facture: ['Factures fournisseurs', 'Nouvelle facture', 'achats'], achat_avoir: ['Avoirs fournisseurs', 'Nouvel avoir fournisseur', 'achats'] };
+const TLAB = { devis: 'Devis', commande: 'Bon de commande', bl: 'Bon de livraison', facture: 'Facture', avoir: 'Avoir', achat_commande: 'Commande fournisseur', achat_reception: 'Bon de réception', achat_facture: 'Facture fournisseur', achat_avoir: 'Avoir fournisseur' };
+const PAYABLE = ['facture', 'avoir', 'achat_facture', 'achat_avoir'];
 const MODELAB = { especes: 'Espèces', cheque: 'Chèque', virement: 'Virement', carte: 'Carte', traite: 'Traite' };
 
 pages.accueil = async () => {

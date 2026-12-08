@@ -2,7 +2,7 @@
 // Éditeur et fiche de document, impression
 const VENTE = ['devis', 'commande', 'bl', 'facture', 'avoir'];
 const CONV = { devis: [['commande', 'Bon de commande'], ['bl', 'Bon de livraison'], ['facture', 'Facture']], commande: [['bl', 'Bon de livraison'], ['facture', 'Facture']], bl: [['facture', 'Facture']], facture: [['avoir', 'Avoir']],
-  achat_commande: [['achat_reception', 'Bon de réception'], ['achat_facture', 'Facture fournisseur']], achat_reception: [['achat_facture', 'Facture fournisseur']] };
+  achat_commande: [['achat_reception', 'Bon de réception'], ['achat_facture', 'Facture fournisseur']], achat_reception: [['achat_facture', 'Facture fournisseur']], achat_facture: [['achat_avoir', 'Avoir fournisseur']] };
 // Liste déroulante simple (recherche dans une liste chargée)
 function pick(input, getItems, onPick) {
   let dd; const close = () => { if (dd) { dd.remove(); dd = null; } };
@@ -21,7 +21,7 @@ async function docEditor(d, type) {
   const [tiers, arts] = await Promise.all([GET('/api/tiers?type=' + (vente ? 'client' : 'fournisseur')), GET('/api/articles')]);
   const m = d ? { ...d } : { type, date: today(), echeance: '', tiers_id: 0, remise_pct: 0, mode_reglement: '', reference: '', notes: S.params.conditions || '', lignes: [], stock_effet: 1 };
   const L = m.lignes.length ? m.lignes.map((l) => ({ ...l })) : [{ article_id: null, designation: '', qte: 1, unite: '', pu: 0, remise_pct: 0, tva: P.tvaDef }];
-  const payable = PAYABLE.includes(type) && type !== 'avoir'; const stockDoc = ['bl', 'facture'].includes(type);
+  const payable = PAYABLE.includes(type) && type !== 'avoir' && type !== 'achat_avoir'; const stockDoc = ['bl', 'facture'].includes(type);
   setTop((d ? 'Brouillon' : DT[type][1]) + ' · ' + TLAB[type], `<a class="btn" href="#/docs/${type}">Retour à la liste</a>`, type);
   const tsel = tiers.find((t) => t.id === m.tiers_id);
   const html = `<div class="card"><div class="bd"><div class="doc-h">
@@ -31,6 +31,7 @@ async function docEditor(d, type) {
     ${type === 'facture' ? `<label class="fl" style="grid-column:span 2;font-size:12px;color:var(--mut)">Règlement prévu<select id="dm" style="width:100%"><option value="">—</option>${Object.entries(MODELAB).map(([k, l]) => `<option value="${k}"${m.mode_reglement === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : '<span style="grid-column:span 2"></span>'}
     <label class="fl" style="grid-column:span 2;font-size:12px;color:var(--mut)">Remise globale %<input type="number" id="dr" min="0" max="100" step="0.01" value="${m.remise_pct || 0}" style="width:100%"></label>
     <label class="fl" style="grid-column:span 6;font-size:12px;color:var(--mut)">Référence (bon de commande du client, etc.)<input id="dref" value="${esc(m.reference)}" style="width:100%"></label>
+    ${type === 'achat_avoir' ? `<label class="fl" style="grid-column:span 6;font-size:12px;color:var(--mut)">Sortir les articles du stock<select id="dse" style="width:100%"><option value="1"${m.stock_effet ? ' selected' : ''}>Oui (retour au fournisseur)</option><option value="0"${!m.stock_effet ? ' selected' : ''}>Non (remise sur prix)</option></select></label>` : ''}
     ${type === 'avoir' ? `<label class="fl" style="grid-column:span 6;font-size:12px;color:var(--mut)">Remettre les articles en stock<select id="dse" style="width:100%"><option value="1"${m.stock_effet ? ' selected' : ''}>Oui (retour de marchandise)</option><option value="0"${!m.stock_effet ? ' selected' : ''}>Non (remise sur prix)</option></select></label>` : ''}</div>
     ${m.source_id ? `<div class="note i">Créé à partir d'un autre document.${m.stock_effet === 0 || m.stock_effet === false ? ' Le stock a déjà été mouvementé par le document d\'origine.' : ''}</div>` : ''}
     <div class="twrap" style="max-height:none;overflow:visible"><table class="lines"><thead><tr><th style="width:38%">Désignation</th><th style="width:8%">Qté</th><th style="width:8%">Unité</th><th style="width:12%">Prix unit. HT</th><th style="width:8%">Rem. %</th><th style="width:9%">TVA</th><th style="width:12%" class="r">Total HT</th><th style="width:5%"></th></tr></thead><tbody id="ll"></tbody></table></div>
@@ -65,7 +66,7 @@ async function docView(d) {
   setTop(TLAB[d.type] + ' ' + (d.numero || ''), `<a class="btn" href="#/docs/${d.type}">Retour à la liste</a><button class="btn" id="bpr">${ico('print')} Imprimer / PDF</button>${can(DT[d.type][2], true) ? `<button class="btn" id="bdup">${ico('plus')} Dupliquer</button>` : ''}`, d.type);
   const canW = can(DT[d.type][2], true);
   return { html: `<div class="tool">${statutBadge(d)}${d.source ? `<span class="mut">Issu de <a href="#/doc/${d.source.id}">${esc(TLAB[d.source.type])} ${esc(d.source.numero || '')}</a></span>` : ''}${d.derives.length ? `<span class="mut">Documents liés: ${d.derives.map((x) => `<a href="#/doc/${x.id}">${esc(TLAB[x.type])} ${esc(x.numero || 'brouillon')}</a>`).join(', ')}</span>` : ''}<span class="sp"></span>
-    ${canW ? conv.map(([t, l]) => `<button class="btn" data-conv="${t}">${ico('arrow')} ${t === 'avoir' ? 'Créer un avoir' : 'Transformer en ' + l.toLowerCase()}</button>`).join('') : ''}
+    ${canW ? conv.map(([t, l]) => `<button class="btn" data-conv="${t}">${ico('arrow')} ${t === 'avoir' ? 'Créer un avoir' : t === 'achat_avoir' ? 'Créer un avoir fournisseur' : 'Transformer en ' + l.toLowerCase()}</button>`).join('') : ''}
     ${canW && ['devis', 'commande'].includes(d.type) && d.statut === 'valide' ? `<button class="btn" data-st="accepte">${ico('check')} Accepté</button><button class="btn" data-st="refuse">${ico('x')} Refusé</button>` : ''}${canW && ['devis', 'commande', 'achat_commande'].includes(d.type) && ['valide', 'accepte'].includes(d.statut) ? '<button class="btn bad" data-st="annule">Annuler</button>' : ''}</div>
     <div class="grid2"><div class="card"><div class="bd"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px"><div><div class="mut">${vente ? 'Client' : 'Fournisseur'}</div><h2><a href="#/tiers/fiche/${d.tiers_id}">${esc(d.tiers.nom)}</a></h2><div class="mut">${esc([d.tiers.adresse, d.tiers.ville].filter(Boolean).join(', '))}</div></div>
       <div style="text-align:right"><div>Date: <b>${dfr(d.date)}</b></div>${d.echeance ? `<div>${d.type === 'devis' ? 'Validité' : 'Échéance'}: <b>${dfr(d.echeance)}</b></div>` : ''}${d.mode_reglement ? `<div>Règlement: <b>${MODELAB[d.mode_reglement]}</b></div>` : ''}${d.reference ? `<div>Réf.: ${esc(d.reference)}</div>` : ''}</div></div>

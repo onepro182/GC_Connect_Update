@@ -226,7 +226,8 @@ R('PUT', '/api/users/:id', 'params', true, (c) => {
   if (b.password) { const pe = auth.checkPasswordPolicy(b.password); if (pe) throw core.err(pe); db.prepare('UPDATE users SET pass_hash=? WHERE id=?').run(auth.hashPassword(b.password), id); auth.destroyUserSessions(id); }
   if (!actif) auth.destroyUserSessions(id); log(c.u.login, 'user.modif', u.login); return { ok: 1 };
 });
-R('GET', '/api/journal', 'params', true, () => db.prepare('SELECT * FROM journal ORDER BY id DESC LIMIT 300').all());
+R('GET', '/api/journal', 'params', true, (c) => { const q = String((c.q && c.q.q) || '').trim(); const u = String((c.q && c.q.u) || '').trim(); const w = ['1=1'], a = []; if (q) { w.push('(action LIKE ? OR detail LIKE ?)'); a.push('%' + q + '%', '%' + q + '%'); } if (u) { w.push('user_login=?'); a.push(u); } return db.prepare('SELECT * FROM journal WHERE ' + w.join(' AND ') + ' ORDER BY id DESC LIMIT 500').all(...a); });
+R('GET', '/api/roles', 'params', false, () => ROLES);
 R('POST', '/api/mot-de-passe', 'any', false, (c) => {
   const u = db.prepare('SELECT * FROM users WHERE id=?').get(c.u.id); if (!auth.verifyPassword(String(c.b.ancien || ''), u.pass_hash)) throw core.err('Mot de passe actuel incorrect.');
   const pe = auth.checkPasswordPolicy(c.b.nouveau); if (pe) throw core.err(pe); db.prepare('UPDATE users SET pass_hash=? WHERE id=?').run(auth.hashPassword(c.b.nouveau), u.id); log(u.login, 'mdp', 'changé'); return { ok: 1 };
@@ -460,9 +461,10 @@ const TYPES = {
   avoir: { pref: 'AV', lib: 'Avoir', sens: 'vente', stock: 1, paye: 'out' },
   achat_commande: { pref: 'CF', lib: 'Commande fournisseur', sens: 'achat' },
   achat_reception: { pref: 'BR', lib: 'Bon de réception', sens: 'achat', stock: 1 },
-  achat_facture: { pref: 'FF', lib: 'Facture fournisseur', sens: 'achat', stock: 1, paye: 'out' }
+  achat_facture: { pref: 'FF', lib: 'Facture fournisseur', sens: 'achat', stock: 1, paye: 'out' },
+  achat_avoir: { pref: 'AF', lib: 'Avoir fournisseur', sens: 'achat', stock: -1, paye: 'in' }
 };
-const CONVERT = { devis: ['commande', 'bl', 'facture'], commande: ['bl', 'facture'], bl: ['facture'], facture: ['avoir'], achat_commande: ['achat_reception', 'achat_facture'], achat_reception: ['achat_facture'] };
+const CONVERT = { devis: ['commande', 'bl', 'facture'], commande: ['bl', 'facture'], bl: ['facture'], facture: ['avoir'], achat_commande: ['achat_reception', 'achat_facture'], achat_reception: ['achat_facture'], achat_facture: ['achat_avoir'] };
 const MODES = ['especes', 'cheque', 'virement', 'carte', 'traite'];
 const err = (m, code) => Object.assign(new Error(m), { status: code || 400 });
 const today = () => new Date().toISOString().slice(0, 10);
@@ -505,6 +507,7 @@ const POS = `(t.solde_initial
   + COALESCE((SELECT SUM(total_net) FROM docs WHERE tiers_id=t.id AND statut IN ('valide','accepte') AND type='facture'),0)
   - COALESCE((SELECT SUM(total_net) FROM docs WHERE tiers_id=t.id AND statut IN ('valide','accepte') AND type='avoir'),0)
   - COALESCE((SELECT SUM(total_net) FROM docs WHERE tiers_id=t.id AND statut IN ('valide','accepte') AND type='achat_facture'),0)
+  + COALESCE((SELECT SUM(total_net) FROM docs WHERE tiers_id=t.id AND statut IN ('valide','accepte') AND type='achat_avoir'),0)
   - COALESCE((SELECT SUM(montant) FROM paiements WHERE tiers_id=t.id AND sens='in'),0)
   + COALESCE((SELECT SUM(montant) FROM paiements WHERE tiers_id=t.id AND sens='out'),0))`;
 function tiersList(q) {
@@ -518,8 +521,8 @@ function tiersGet(id) { return db.prepare(`SELECT t.*, ROUND(${POS},2) AS positi
 function releve(id) {
   const t = tiersGet(id); if (!t) throw err('Tiers introuvable.', 404);
   const ev = [];
-  for (const d of db.prepare("SELECT id,type,numero,date,total_net FROM docs WHERE tiers_id=? AND type IN ('facture','avoir','achat_facture') AND statut IN ('valide','accepte')").all(id))
-    ev.push({ date: d.date, lib: TYPES[d.type].lib + ' ' + d.numero, doc_id: d.id, debit: d.type === 'facture' ? d.total_net : d.type === 'avoir' ? 0 : 0, credit: d.type === 'avoir' ? d.total_net : d.type === 'achat_facture' ? d.total_net : 0 });
+  for (const d of db.prepare("SELECT id,type,numero,date,total_net FROM docs WHERE tiers_id=? AND type IN ('facture','avoir','achat_facture','achat_avoir') AND statut IN ('valide','accepte')").all(id))
+    ev.push({ date: d.date, lib: TYPES[d.type].lib + ' ' + d.numero, doc_id: d.id, debit: d.type === 'facture' ? d.total_net : d.type === 'achat_avoir' ? d.total_net : 0, credit: d.type === 'avoir' ? d.total_net : d.type === 'achat_facture' ? d.total_net : 0 });
   for (const p of db.prepare('SELECT * FROM paiements WHERE tiers_id=?').all(id))
     ev.push({ date: p.date, lib: 'Règlement ' + p.mode + (p.reference ? ' ' + p.reference : ''), debit: p.sens === 'out' ? p.montant : 0, credit: p.sens === 'in' ? p.montant : 0 });
   ev.sort((a, b) => a.date.localeCompare(b.date)); let solde = t.solde_initial;
@@ -659,7 +662,7 @@ function docValider(id, user) {
     if (TY.stock && d.stock_effet) {
       const src = d.source_id ? db.prepare('SELECT * FROM docs WHERE id=?').get(d.source_id) : null;
       const srcStock = src && TYPES[src.type].stock && src.stock_effet && ['valide', 'accepte'].includes(src.statut) && src.type !== 'facture';
-      if (!srcStock || d.type === 'avoir') {
+      if (!srcStock || d.type === 'avoir' || d.type === 'achat_avoir') {
         const need = {}; for (const l of d.lignes) if (l.article_id) need[l.article_id] = (need[l.article_id] || 0) + l.qte;
         for (const [aid, q] of Object.entries(need)) {
           const art = db.prepare('SELECT * FROM articles WHERE id=?').get(+aid); if (!art || art.type !== 'produit') continue;
@@ -696,7 +699,7 @@ function docConvertir(id, vers, user, date) {
   const dup = db.prepare("SELECT numero FROM docs WHERE source_id=? AND type=? AND statut<>'annule'").get(id, vers);
   if (dup) throw err('Déjà transformé: ' + (dup.numero || 'brouillon') + '.');
   const dec = d.source_id ? null : null;
-  const stockDone = TYPES[d.type].stock && d.stock_effet && vers !== 'avoir';
+  const stockDone = TYPES[d.type].stock && d.stock_effet && vers !== 'avoir' && vers !== 'achat_avoir';
   const nid = docSave({ type: vers, tiers_id: d.tiers_id, date: validDate(date) ? date : today(), remise_pct: d.remise_pct, mode_reglement: d.mode_reglement, reference: d.numero, notes: d.notes, source_id: d.id,
     stock_effet: stockDone ? 0 : 1, lignes: d.lignes }, null, user);
   if (d.type === 'devis' && d.statut === 'valide') db.prepare("UPDATE docs SET statut='accepte' WHERE id=?").run(id);
@@ -743,8 +746,8 @@ function dashboard() {
   const y = today().slice(0, 4), m = today().slice(0, 7);
   const ca = (from) => num(db.prepare(`SELECT COALESCE(SUM(CASE d.type WHEN 'avoir' THEN -d.total_ht ELSE d.total_ht END),0) s FROM docs d WHERE d.type IN ('facture','avoir') AND ${VAL} AND d.date>=?`).get(from).s);
   const mois = []; const start = new Date(); start.setUTCDate(1); start.setUTCMonth(start.getUTCMonth() - 11);
-  const rows = db.prepare(`SELECT substr(d.date,1,7) mo, SUM(CASE d.type WHEN 'avoir' THEN -d.total_ht WHEN 'facture' THEN d.total_ht ELSE 0 END) v, SUM(CASE d.type WHEN 'achat_facture' THEN d.total_ht ELSE 0 END) a
-    FROM docs d WHERE d.type IN ('facture','avoir','achat_facture') AND ${VAL} AND d.date>=? GROUP BY mo`).all(start.toISOString().slice(0, 7) + '-01');
+  const rows = db.prepare(`SELECT substr(d.date,1,7) mo, SUM(CASE d.type WHEN 'avoir' THEN -d.total_ht WHEN 'facture' THEN d.total_ht ELSE 0 END) v, SUM(CASE d.type WHEN 'achat_facture' THEN d.total_ht WHEN 'achat_avoir' THEN -d.total_ht ELSE 0 END) a
+    FROM docs d WHERE d.type IN ('facture','avoir','achat_facture','achat_avoir') AND ${VAL} AND d.date>=? GROUP BY mo`).all(start.toISOString().slice(0, 7) + '-01');
   const map = Object.fromEntries(rows.map((r) => [r.mo, r]));
   for (let i = 0; i < 12; i++) { const k = new Date(start.getTime()); k.setUTCMonth(start.getUTCMonth() + i); const key = k.toISOString().slice(0, 7); mois.push({ mois: key, ventes: r2(map[key]?.v || 0), achats: r2(map[key]?.a || 0) }); }
   const pos = db.prepare(`SELECT t.id, t.nom, ROUND(${POS},2) p FROM tiers t WHERE t.actif=1`).all();
@@ -762,7 +765,7 @@ function rapVentes(annee) {
   const y = /^\d{4}$/.test(annee) ? annee : today().slice(0, 4);
   const rows = db.prepare(`SELECT substr(d.date,1,7) mo, SUM(CASE d.type WHEN 'avoir' THEN -d.total_ht ELSE d.total_ht END) ht, SUM(CASE d.type WHEN 'avoir' THEN -d.total_tva ELSE d.total_tva END) tva,
     SUM(CASE d.type WHEN 'avoir' THEN -d.total_ttc ELSE d.total_ttc END) ttc, SUM(CASE d.type WHEN 'facture' THEN d.timbre ELSE 0 END) timbre, SUM(CASE d.type WHEN 'facture' THEN 1 ELSE 0 END) n FROM docs d WHERE d.type IN ('facture','avoir') AND ${VAL} AND substr(d.date,1,4)=? GROUP BY mo ORDER BY mo`).all(y);
-  const achats = db.prepare(`SELECT substr(d.date,1,7) mo, SUM(d.total_ht) ht FROM docs d WHERE d.type='achat_facture' AND ${VAL} AND substr(d.date,1,4)=? GROUP BY mo`).all(y);
+  const achats = db.prepare(`SELECT substr(d.date,1,7) mo, SUM(CASE d.type WHEN 'achat_avoir' THEN -d.total_ht ELSE d.total_ht END) ht FROM docs d WHERE d.type IN ('achat_facture','achat_avoir') AND ${VAL} AND substr(d.date,1,4)=? GROUP BY mo`).all(y);
   const am = Object.fromEntries(achats.map((r) => [r.mo, r.ht])); const rm = Object.fromEntries(rows.map((r) => [r.mo, r]));
   const out = []; for (let i = 1; i <= 12; i++) { const k = y + '-' + String(i).padStart(2, '0'); const r = rm[k] || {}; out.push({ mois: k, n: r.n || 0, ht: r2(r.ht || 0), tva: r2(r.tva || 0), ttc: r2(r.ttc || 0), timbre: r2(r.timbre || 0), achats_ht: r2(am[k] || 0) }); }
   return { annee: y, mois: out };
@@ -770,7 +773,7 @@ function rapVentes(annee) {
 function rapTva(from, to) {
   from = validDate(from) ? from : today().slice(0, 7) + '-01'; to = validDate(to) ? to : today();
   const col = db.prepare(`SELECT l.tva t, SUM(CASE d.type WHEN 'avoir' THEN -l.total_ht ELSE l.total_ht END * (1 - d.remise_pct/100.0)) base FROM lignes l JOIN docs d ON d.id=l.doc_id WHERE d.type IN ('facture','avoir') AND ${VAL} AND d.date BETWEEN ? AND ? GROUP BY l.tva`).all(from, to);
-  const ded = db.prepare(`SELECT l.tva t, SUM(l.total_ht * (1 - d.remise_pct/100.0)) base FROM lignes l JOIN docs d ON d.id=l.doc_id WHERE d.type='achat_facture' AND ${VAL} AND d.date BETWEEN ? AND ? GROUP BY l.tva`).all(from, to);
+  const ded = db.prepare(`SELECT l.tva t, SUM(CASE d.type WHEN 'achat_avoir' THEN -1 ELSE 1 END * l.total_ht * (1 - d.remise_pct/100.0)) base FROM lignes l JOIN docs d ON d.id=l.doc_id WHERE d.type IN ('achat_facture','achat_avoir') AND ${VAL} AND d.date BETWEEN ? AND ? GROUP BY l.tva`).all(from, to);
   const f = (rows) => rows.map((r) => ({ taux: r.t, base: r2(r.base), tva: r2(r.base * r.t / 100) })).sort((a, b) => b.taux - a.taux);
   const c = f(col), d = f(ded); const tc = r2(c.reduce((s, x) => s + x.tva, 0)), td = r2(d.reduce((s, x) => s + x.tva, 0));
   return { from, to, collectee: c, deductible: d, total_collectee: tc, total_deductible: td, a_payer: r2(tc - td) };
@@ -989,7 +992,7 @@ function activer(key) {
 module.exports = { statut, activer, verify, machineId };
 
 });
-__gcDef("./package.json",function(module,exports,require,__dirname,__filename){module.exports={"version":"0.3.3"};
+__gcDef("./package.json",function(module,exports,require,__dirname,__filename){module.exports={"version":"0.4.0"};
 });
 __gcDef("./update",function(module,exports,require,__dirname,__filename){module.exports={check(){throw new Error("Non disponible dans la démonstration en ligne.")},apply(){throw new Error("Non disponible dans la démonstration en ligne.")}};
 });
