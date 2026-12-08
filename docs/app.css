@@ -82,7 +82,7 @@ tfoot td{font-weight:700;background:var(--soft2);position:sticky;bottom:0}
 .login{min-height:100svh;display:grid;grid-template-columns:1.1fr 1fr}
 .login .l{background:linear-gradient(150deg,var(--side),#173a66);color:#fff;display:flex;flex-direction:column;justify-content:center;padding:48px;gap:14px}
 .login .l img{width:72px;height:72px;border-radius:18px}.login .l h1{color:#fff;font-size:30px;letter-spacing:1px}.login .l p{opacity:.8;max-width:420px;margin:0}
-.login .r{display:grid;place-items:center;padding:24px}.login form{width:min(380px,100%);display:flex;flex-direction:column;gap:12px}
+.login .rr{display:grid;place-items:center;padding:24px}.login form{width:min(380px,100%);display:flex;flex-direction:column;gap:12px}
 .login form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut)}.login form input,.login form select{height:40px}
 .pw{position:relative}.pw button{position:absolute;right:4px;top:4px;height:32px;border:0;background:none;cursor:pointer;color:var(--mut)}
 @media(max-width:800px){.login{grid-template-columns:1fr}.login .l{padding:24px}}

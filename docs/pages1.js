@@ -8,7 +8,8 @@ const MODELAB = { especes: 'Espèces', cheque: 'Chèque', virement: 'Virement', 
 pages.accueil = async () => {
   setTop('Tableau de bord', '', 'accueil'); const D = await GET('/api/dashboard'); const C = cur(); const max = Math.max(1, ...D.mois.map((m) => Math.max(m.ventes, m.achats)));
   const mn = ['janv', 'févr', 'mars', 'avr', 'mai', 'juin', 'juil', 'août', 'sept', 'oct', 'nov', 'déc'];
-  return { html: `<div class="kpis">
+  const nudge = !(S.params.societe && S.params.societe.nom) ? `<div class="note i">Complétez votre société (nom, identifiants légaux, pays, logo) : <a href="#/parametres/societe"><b>Paramètres › Société</b></a>. Ces informations sont imprimées sur vos documents.</div>` : '';
+  return { html: nudge + `<div class="kpis">
     <div class="card kpi"><small>Ventes du mois (HT)</small><b>${money(D.ca_mois)} ${C}</b><i>Année: ${money(D.ca_annee)} ${C}</i></div>
     <div class="card kpi"><small>Créances clients</small><b>${money(D.creances)} ${C}</b><i>${D.nb_clients} clients actifs</i></div>
     <div class="card kpi ${D.retard_n ? 'bad' : ''}"><small>Factures en retard</small><b>${D.retard_n}</b><i>${money(D.retard_montant)} ${C}</i></div>

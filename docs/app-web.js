@@ -156,7 +156,7 @@ R('PUT', '/api/params', 'params', true, (c) => {
   if (S.logo !== undefined) { if (S.logo && (!/^data:image\/(png|jpeg|svg\+xml);base64,/.test(S.logo) || S.logo.length > 400000)) throw core.err('Logo invalide (PNG/JPG/SVG, 300 Ko max).'); next.logo = S.logo; }
   if (!String(next.nom || '').trim()) throw core.err('Le nom de la société est obligatoire.');
   setParam('societe', next);
-  if (b.pays !== undefined) { if (!G.PAYS[b.pays]) throw core.err('Pays invalide.'); if (b.pays !== core.pays() && db.prepare('SELECT 1 FROM docs WHERE statut<>\'brouillon\'').get()) throw core.err('Le pays ne peut plus être changé après la première facture validée.'); setParam('pays', b.pays); }
+  if (b.pays !== undefined) { if (!G.PAYS[b.pays]) throw core.err('Pays invalide.'); if (b.pays !== core.pays() && db.prepare('SELECT 1 FROM docs WHERE statut<>\'brouillon\'').get()) throw core.err('Le pays ne peut plus être changé après la première facture validée.'); setParam('pays', pays); }
   for (const k of ['timbre_actif', 'stock_negatif']) if (b[k] !== undefined) setParam(k, !!b[k]);
   if (b.delai_echeance !== undefined) setParam('delai_echeance', Math.min(365, Math.max(0, Math.floor(+b.delai_echeance || 0))));
   for (const k of ['pied', 'conditions']) if (b[k] !== undefined) setParam(k, String(b[k]).slice(0, 600));
@@ -253,10 +253,10 @@ async function handleAuth(req, res, url) {
   const ip = req.socket.remoteAddress || '';
   if (url.pathname === '/auth/config') {
     if (db.prepare('SELECT COUNT(*) n FROM users').get().n) return send(res, 403, { erreur: 'Déjà configuré.' });
-    const nom = String(b.societe || '').trim(); if (!nom) throw core.err('Nom de la société obligatoire.'); if (!G.PAYS[b.pays]) throw core.err('Choisissez le pays.');
+    const nom = String(b.societe || '').trim(); const pays = G.PAYS[b.pays] ? b.pays : 'DZ';
     if (!/^[A-Za-z0-9._-]{3,30}$/.test(String(b.login || ''))) throw core.err('Identifiant: 3 à 30 caractères (lettres, chiffres, . _ -).');
     const pe = auth.checkPasswordPolicy(b.password); if (pe) throw core.err(pe);
-    const id = tx(() => { setParam('pays', b.pays); setParam('societe', { nom: nom.slice(0, 120) }); setParam('timbre_actif', true); return Number(db.prepare("INSERT INTO users(login,nom,role,pass_hash) VALUES(?,?,'admin',?)").run(b.login.trim(), String(b.nom || b.login).trim().slice(0, 80), auth.hashPassword(b.password)).lastInsertRowid); });
+    const id = tx(() => { setParam('pays', pays); setParam('societe', { nom: nom.slice(0, 120) }); setParam('timbre_actif', true); return Number(db.prepare("INSERT INTO users(login,nom,role,pass_hash) VALUES(?,?,'admin',?)").run(b.login.trim(), String(b.nom || b.login).trim().slice(0, 80), auth.hashPassword(b.password)).lastInsertRowid); });
     log(b.login, 'config', 'premier lancement');
     const tok = auth.createSession(id); return send(res, 200, { ok: 1 }, { 'set-cookie': `${COOKIE}=${tok}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${auth.SESSION_MS / 1000}` });
   }
@@ -945,7 +945,7 @@ function activer(key) {
 module.exports = { statut, activer, verify, machineId };
 
 });
-__gcDef("./package.json",function(module,exports,require,__dirname,__filename){module.exports={"version":"0.1.1"};
+__gcDef("./package.json",function(module,exports,require,__dirname,__filename){module.exports={"version":"0.1.2"};
 });
 __gcDef("./update",function(module,exports,require,__dirname,__filename){module.exports={check(){throw new Error("Non disponible dans la démonstration en ligne.")},apply(){throw new Error("Non disponible dans la démonstration en ligne.")}};
 });

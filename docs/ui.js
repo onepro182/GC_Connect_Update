@@ -107,25 +107,24 @@ async function boot() {
 function showLock(l) {
   const why = l.etat === 'licence_expiree' ? 'Votre licence a expiré le ' + esc(l.expire) + '.' : 'La période d\'essai de 48 heures est terminée.';
   document.getElementById('app').innerHTML = `<div class="login"><div class="l"><img src="logo.png" alt=""><h1>GC CONNECT</h1><p>${why} Vos données sont conservées. Saisissez une clé de licence pour continuer.</p></div>
-  <div class="r"><form id="kf"><h2>Licence</h2><label>Clé de licence<textarea name="cle" rows="4" required style="width:100%;font-family:monospace;font-size:12px" placeholder="GCL1...."></textarea></label>
+  <div class="rr"><form id="kf"><h2>Licence</h2><label>Clé de licence<textarea name="cle" rows="4" required style="width:100%;font-family:monospace;font-size:12px" placeholder="GCL1...."></textarea></label>
   <button class="btn pri" style="height:40px;justify-content:center">Activer</button><div id="ke" class="bad"></div>${l.machine ? `<p style="color:var(--mut);font-size:12px">Identifiant de cet ordinateur : <b>${esc(l.machine)}</b></p>` : ''}<p style="color:var(--mut);font-size:12px">Pour obtenir une clé, contactez CapNoor.</p></form></div></div>`;
   const f = $('#kf'); f.onsubmit = async (e) => { e.preventDefault(); $('#ke').textContent = ''; try { await POST('/api/licence/activer', { cle: f.cle.value.trim() }); await boot(); } catch (x) { $('#ke').textContent = x.message; } };
 }
 function showLogin() {
   document.getElementById('app').innerHTML = `<div class="login"><div class="l"><img src="logo.png" alt=""><h1>GC CONNECT</h1><p>Gestion commerciale: devis, factures, achats, stock et règlements, pour l'Algérie et le Maroc.</p></div>
-  <div class="r"><form id="lf"><h2>Connexion</h2><label>Identifiant<input name="login" autocomplete="username" required></label><label>Mot de passe<span class="pw"><input name="password" type="password" autocomplete="current-password" required style="width:100%"><button type="button" id="eye" title="Afficher">${ico('eye')}</button></span></label>
+  <div class="rr"><form id="lf"><h2>Connexion</h2><label>Identifiant<input name="login" autocomplete="username" required></label><label>Mot de passe<span class="pw"><input name="password" type="password" autocomplete="current-password" required style="width:100%"><button type="button" id="eye" title="Afficher">${ico('eye')}</button></span></label>
   <button class="btn pri" style="height:40px;justify-content:center">Se connecter</button><div id="le" class="bad"></div></form></div></div>`;
   const f = $('#lf'); $('#eye').onclick = () => { const i = f.password; i.type = i.type === 'password' ? 'text' : 'password'; };
   f.onsubmit = async (e) => { e.preventDefault(); $('#le').textContent = ''; try { await POST('/auth/login', { login: f.login.value.trim(), password: f.password.value }); await boot(); } catch (x) { $('#le').textContent = x.message; } };
   f.login.focus();
 }
 function showSetup() {
-  document.getElementById('app').innerHTML = `<div class="login"><div class="l"><img src="logo.png" alt=""><h1>GC CONNECT</h1><p>Bienvenue. Quelques informations pour démarrer. Vous pourrez tout modifier ensuite dans les Paramètres.</p></div>
-  <div class="r"><form id="sf"><h2>Première configuration</h2><label>Nom de la société *<input name="societe" required></label><label>Pays *<select name="pays"><option value="">Choisir…</option><option value="DZ">Algérie (DA, TVA 19 % / 9 %)</option><option value="MA">Maroc (MAD, TVA 20 % / 10 %)</option></select></label>
-  <label>Votre nom<input name="nom"></label><label>Identifiant administrateur *<input name="login" autocomplete="username" required></label><label>Mot de passe * (10 caractères, lettres et chiffres)<span class="pw"><input name="password" type="password" autocomplete="new-password" required style="width:100%"><button type="button" id="eye" title="Afficher">${ico('eye')}</button></span></label>
-  <button class="btn pri" style="height:40px;justify-content:center">Créer et démarrer</button><div id="le" class="bad"></div></form></div></div>`;
+  document.getElementById('app').innerHTML = `<div class="login"><div class="l"><img src="logo.png" alt=""><h1>GC CONNECT</h1><p>Bienvenue. Créez votre compte pour démarrer. Tout le reste se règle dans les Paramètres.</p></div>
+  <div class="rr"><form id="sf"><h2>Créer le compte administrateur</h2><label>Identifiant *<input name="login" autocomplete="username" required></label><label>Mot de passe * (10 caractères, lettres et chiffres)<span class="pw"><input name="password" type="password" autocomplete="new-password" required style="width:100%"><button type="button" id="eye" title="Afficher">${ico('eye')}</button></span></label>
+  <button class="btn pri" style="height:40px;justify-content:center">Créer et démarrer</button><div id="le" class="bad"></div><p style="color:var(--mut);font-size:12px;margin:0">Société, pays, TVA et logo se règlent ensuite dans Paramètres.</p></form></div></div>`;
   const f = $('#sf'); $('#eye').onclick = () => { const i = f.password; i.type = i.type === 'password' ? 'text' : 'password'; };
-  f.onsubmit = async (e) => { e.preventDefault(); $('#le').textContent = ''; try { await POST('/auth/config', { societe: f.societe.value, pays: f.pays.value, nom: f.nom.value, login: f.login.value, password: f.password.value }); await boot(); } catch (x) { $('#le').textContent = x.message; } };
+  f.onsubmit = async (e) => { e.preventDefault(); $('#le').textContent = ''; try { await POST('/auth/config', { login: f.login.value, password: f.password.value }); await boot(); } catch (x) { $('#le').textContent = x.message; } };
 }
 // ---- Aides diverses
 function csv(name, head, rows) {
