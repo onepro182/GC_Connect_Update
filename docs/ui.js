@@ -12,7 +12,7 @@ const ICO = {
   box: 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10', truck: 'M2 6h11v10H2zM13 9h5l3 3v4h-8M6 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z',
   cart: 'M3 4h3l2 11h10l2-8H7M9 20a1 1 0 100-2 1 1 0 000 2zM17 20a1 1 0 100-2 1 1 0 000 2z', money: 'M3 6h18v12H3zM12 15a3 3 0 100-6 3 3 0 000 6z', chart: 'M4 20V10M10 20V4M16 20v-8M22 20H2',
   gear: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 00-2-1.2L14.2 3h-4l-.4 2.7a7 7 0 00-2 1.2l-2.3-1-2 3.4 2 1.5a7 7 0 000 2.4l-2 1.5 2 3.4 2.3-1a7 7 0 002 1.2l.4 2.7h4l.4-2.7a7 7 0 002-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z',
-  plus: 'M12 5v14M5 12h14', print: 'M7 9V3h10v6M6 17H4v-6h16v6h-2M7 14h10v7H7z', check: 'M5 12l5 5 9-10', x: 'M6 6l12 12M18 6L6 18', down: 'M12 4v12M6 11l6 6 6-6M4 20h16', edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+  plus: 'M12 5v14M5 12h14', bell: 'M6 9a6 6 0 0112 0c0 6 2 7 2 8H4c0-1 2-2 2-8zM10 21a2 2 0 004 0', chev: 'M6 9l6 6 6-6', left: 'M15 6l-6 6 6 6', folder: 'M3 6h6l2 2h10v11H3z', dots: 'M5 12h.01M12 12h.01M19 12h.01', user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0', print: 'M7 9V3h10v6M6 17H4v-6h16v6h-2M7 14h10v7H7z', check: 'M5 12l5 5 9-10', x: 'M6 6l12 12M18 6L6 18', down: 'M12 4v12M6 11l6 6 6-6M4 20h16', edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
   out: 'M10 4H4v16h6M15 8l5 4-5 4M20 12H9', alert: 'M12 3l10 18H2zM12 10v5M12 18v.5', clock: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z', arrow: 'M5 12h14M13 6l6 6-6 6', book: 'M5 4h12a2 2 0 012 2v14H7a2 2 0 01-2-2zM5 18a2 2 0 012-2h12'
 };
 const ico = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${ICO[n] || ''}"/></svg>`;
@@ -74,7 +74,7 @@ async function route() {
   try { const out = await fn(rest); if (seq !== navSeq) return; if (typeof out === 'string') view.innerHTML = out; else if (out) { view.innerHTML = out.html; if (out.bind) out.bind(view); } }
   catch (e) { if (seq === navSeq && !e.silent) view.innerHTML = `<div class="note">${esc(e.message)}</div>`; }
 }
-function setTop(title, actsHtml, nav) { $('#ttl').textContent = title; $('#acts').innerHTML = actsHtml || ''; S.nav = nav; $$('.side a[data-r]').forEach((a) => a.classList.toggle('on', a.dataset.r === nav)); document.title = title + ' · GC CONNECT'; }
+function setTop(title, actsHtml, nav) { $('#ttl').textContent = title; $('#acts').innerHTML = actsHtml || ''; S.nav = nav; $$('.side a[data-r]').forEach((a) => a.classList.toggle('on', a.dataset.r === nav)); const on = $('.side a[data-r].on'); if (on && !document.body.classList.contains('sc')) { const g = on.closest('.sg'); if (g) { S.open = S.open || {}; $$('.sg').forEach((x) => x.classList.toggle('open', x === g || !!S.open[x.dataset.g])); S.open[g.dataset.g] = true; } } document.title = title + ' · GC CONNECT'; refreshAlerts(); }
 window.addEventListener('hashchange', route);
 
 // ---- Mise en page
@@ -88,21 +88,51 @@ const MENU = [
   ['Analyse', [['rapports', 'Rapports', 'chart', '#/rapports', 'rapports'], ['parametres', 'Paramètres', 'gear', '#/parametres', 'params']]]
 ];
 const can = (mod, write) => { const d = S.user.droits || {}; const l = d.all || d[mod] || 0; return write ? l >= 2 : l >= 1; };
-function shell() {
-  const nav = MENU.map(([g, items]) => { const it = items.filter((x) => !x[4] || can(x[4])); if (!it.length) return ''; return (g ? `<div class="grp">${g}</div>` : '') + it.map((x) => `<a href="${x[3]}" data-r="${x[0]}" title="${x[1]}">${ico(x[2])}<span class="tx">${x[1]}</span></a>`).join(''); }).join('');
-  const soc = S.params.societe || {};
-  document.getElementById('app').innerHTML = `<div class="app"><aside class="side"><div class="brand"><img src="logo.png" alt=""><span>GC CONNECT<small>${esc(soc.nom || '')}</small></span></div><nav>${nav}</nav>
-    <div class="me"><span><b>${esc(S.user.nom)}</b>${esc(S.user.role)}</span><button id="out" title="Se déconnecter">${ico('out')}</button></div></aside>
-    <div class="main"><header class="top"><h1 id="ttl"></h1><div class="acts" id="acts"></div></header><div id="view"></div>
-    <footer class="foot"><span id="cp">© ${new Date().getFullYear()} GC CONNECT · CapNoor</span><span id="ver">${S.lic && S.lic.etat === 'essai' ? 'Essai : il reste ' + S.lic.reste_h + ' h · ' : ''}v${esc(S.version)}</span></footer></div></div>`;
-  $('#out').onclick = async () => { if (await cfm('Se déconnecter ?', { ok: 'Déconnecter' })) { await POST('/auth/logout').catch(() => {}); S.user = null; showLogin(); } };
-  let taps = 0, tt; $('#ver').onclick = () => { taps++; clearTimeout(tt); tt = setTimeout(() => (taps = 0), 2500); if (taps >= 5) { taps = 0; S.outilsDemo = true; ntf('Outils de démonstration activés (Paramètres › À propos).'); } };
+const GICO = { '': 'home', Ventes: 'file', Achats: 'cart', Tiers: 'users', Stock: 'box', 'Trésorerie': 'money', Analyse: 'chart' };
+const initials = (n) => String(n || '?').trim().split(/\s+/).filter((w) => /[A-Za-zÀ-ÿ0-9]/.test(w[0])).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
+const avColor = (n) => { let h = 0; for (const c of String(n || '')) h = (h * 31 + c.charCodeAt(0)) % 360; return `hsl(${h} 55% 92%)`; };
+const avatar = (n) => `<span class="av" style="background:${avColor(n)};color:hsl(${[...String(n || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 0)} 45% 32%)">${esc(initials(n))}</span>`;
+let alertT = 0;
+async function refreshAlerts(force) {
+  if (!S.user || (!force && Date.now() - alertT < 20000)) return; alertT = Date.now();
+  try { const D = await GET('/api/dashboard'); S.al = D; const n = D.retard_n + D.stock_bas; const bn = $('#bal'), bq = $('#bdv');
+    if (bn) { bn.textContent = n; bn.hidden = !n; } if (bq) { bq.textContent = D.devis_ouverts; bq.hidden = !D.devis_ouverts; } } catch (e) {}
 }
-function applyTheme() { const t = (S.params.prefs && S.params.prefs[S.user && S.user.login] && S.params.prefs[S.user.login].theme) || S.params.theme || 'societe'; document.documentElement.dataset.theme = t; }
+function shell() {
+  const open = (S.open = S.open || {}); const collapsed = localStorage.gcSide === '1'; document.body.classList.toggle('sc', collapsed);
+  const nav = MENU.map(([g, items]) => { const it = items.filter((x) => !x[4] || can(x[4])); if (!it.length) return ''; const gid = g || 'accueil';
+    if (!g) return it.map((x) => `<a class="top1" href="${x[3]}" data-r="${x[0]}" title="${x[1]}"><span class="tile">${ico(x[2])}</span><span class="tx">${x[1]}</span></a>`).join('');
+    return `<div class="sg" data-g="${gid}"><button class="gh" type="button" title="${g}" data-first="${it[0][3]}"><span class="tile">${ico(GICO[g] || 'file')}</span><span class="tx">${g}</span><span class="cv">${ico('chev')}</span></button><div class="sub">${it.map((x) => `<a href="${x[3]}" data-r="${x[0]}" title="${x[1]}"><span class="tx">${x[1]}</span></a>`).join('')}</div></div>`; }).join('');
+  const soc = S.params.societe || {}; const nom = soc.nom || 'Ma société'; const pays = GC.PAYS[S.params.pays] || GC.PAYS.DZ;
+  document.getElementById('app').innerHTML = `<div class="app"><aside class="side"><div class="brand"><img src="logo.png" alt=""><span class="tx">GC CONNECT</span></div><button class="sfold" id="sfold" title="Réduire / agrandir le menu">${ico('left')}</button><nav>${nav}</nav>
+    <div class="sbot">${can('params') ? `<a href="#/parametres" data-r="parametres" title="Paramètres"><span class="tile">${ico('gear')}</span><span class="tx">Paramètres</span></a>` : ''}<a href="#" id="out" title="Se déconnecter"><span class="tile">${ico('out')}</span><span class="tx">Déconnecter</span></a></div></aside>
+    <div class="main"><header class="top"><div class="co"><span class="cobadge">${avatar(nom)}<b>${esc(nom)}</b><small>${esc(pays.nom || '')}</small></span></div><span class="sp"></span>
+      <button class="tbtn" id="bq" title="Devis en attente">${ico('file')}<span>Devis</span><i class="cnt" id="bdv" hidden></i></button><div class="alw"><button class="tbtn" id="ba" title="Alertes">${ico('bell')}<span>Alertes</span><i class="cnt bad" id="bal" hidden></i></button><div class="alp" id="alp" hidden></div></div>
+      <span class="chip-user"><span class="av sm">${esc(initials(S.user.nom))}</span><span><b>${esc(S.user.nom)}</b><small>${esc(S.user.role)}</small></span></span></header>
+    <div class="phead"><h1 id="ttl"></h1><div class="acts" id="acts"></div></div><div id="view"></div>
+    <footer class="foot"><span id="cp">© ${new Date().getFullYear()} GC CONNECT · CapNoor</span><span id="ver">${S.lic && S.lic.etat === 'essai' ? 'Essai : il reste ' + S.lic.reste_h + ' h · ' : ''}v${esc(S.version)}</span></footer></div></div>`;
+  $('#out').onclick = async (e) => { e.preventDefault(); if (await cfm('Se déconnecter ?', { ok: 'Déconnecter' })) { await POST('/auth/logout').catch(() => {}); S.user = null; showLogin(); } };
+  $('#sfold').onclick = () => { const c = !document.body.classList.contains('sc'); document.body.classList.toggle('sc', c); localStorage.gcSide = c ? '1' : '0'; };
+  $$('.gh').forEach((b) => (b.onclick = () => { const g = b.parentElement; if (document.body.classList.contains('sc')) { location.hash = b.dataset.first; return; } g.classList.toggle('open'); open[g.dataset.g] = g.classList.contains('open'); }));
+  $('#bq').onclick = () => { location.hash = '#/docs/devis'; };
+  const alp = $('#alp'), draw = () => { const D = S.al || {}; const L = [[D.retard_n, 'facture(s) en retard de paiement', '#/docs/facture', 'bad'], [D.stock_bas, 'article(s) sous le seuil de stock', '#/articles', 'warn'], [D.devis_ouverts, 'devis en attente de réponse', '#/docs/devis', ''], [D.a_facturer, 'bon(s) de livraison à facturer', '#/docs/bl', '']].filter((x) => x[0]);
+    alp.innerHTML = '<h4>Alertes</h4>' + (L.length ? L.map(([n, t, h, c]) => `<a href="${h}" class="${c}"><b>${n}</b> ${t}</a>`).join('') : '<p class="mut" style="margin:8px 12px">Rien à signaler.</p>'); };
+  $('#ba').onclick = async (e) => { e.stopPropagation(); await refreshAlerts(true); draw(); alp.hidden = !alp.hidden; };
+  document.addEventListener('click', (e) => { if (!e.target.closest('.alw')) alp.hidden = true; }, { once: false });
+  alp.onclick = () => (alp.hidden = true);
+  let taps = 0, tt; $('#ver').onclick = () => { taps++; clearTimeout(tt); tt = setTimeout(() => (taps = 0), 2500); if (taps >= 5) { taps = 0; S.outilsDemo = true; ntf('Outils de démonstration activés (Paramètres › À propos).'); } };
+  refreshAlerts(true);
+}
+// ---- Pagination et barre d'actions communes aux listes
+function pager(key, total) { const st = (S.pg = S.pg || {}); const p = (st[key] = st[key] || { page: 1, per: 13 }); const pages = Math.max(1, Math.ceil(total / p.per)); if (p.page > pages) p.page = pages; return { p, pages, from: (p.page - 1) * p.per, to: Math.min(total, p.page * p.per) }; }
+function pagerHtml(g, total) { const { p, pages, from, to } = g; if (total <= 10) return `<div class="pgr"><span class="chipc">${total} élément(s)</span></div>`; return `<div class="pgr"><button class="btn sm" data-pg="1" ${p.page <= 1 ? 'disabled' : ''}>« Première</button><button class="btn sm" data-pg="${p.page - 1}" ${p.page <= 1 ? 'disabled' : ''}>← Précédent</button><span class="chipc">Page ${p.page} / ${pages}</span><button class="btn sm" data-pg="${p.page + 1}" ${p.page >= pages ? 'disabled' : ''}>Suivant →</button><button class="btn sm" data-pg="${pages}" ${p.page >= pages ? 'disabled' : ''}>Dernière »</button><span class="chipc">affichés ${from + 1}-${to} / ${total}</span><span class="sp"></span><select class="pps">${[10, 13, 25, 50, 100].map((n) => `<option value="${n}"${n === p.per ? ' selected' : ''}>${n} / page</option>`).join('')}</select></div>`; }
+function bindPager(v, g, redraw) { $$('[data-pg]', v).forEach((b) => (b.onclick = () => { g.p.page = +b.dataset.pg; redraw(); })); const s = $('.pps', v); if (s) s.onchange = () => { g.p.per = +s.value; g.p.page = 1; redraw(); }; }
+const actMenu = (items) => `<span class="am"><button class="btn" data-am>Actions ${ico('chev')}</button><div class="amp" hidden>${items.map(([id, l, i]) => `<button type="button" data-a="${id}">${ico(i)} ${l}</button>`).join('')}</div></span>`;
+function bindActMenu(v, h) { const b = $('[data-am]', v); if (!b) return; const pnl = $('.amp', v); b.onclick = (e) => { e.stopPropagation(); pnl.hidden = !pnl.hidden; }; document.addEventListener('click', () => (pnl.hidden = true), { once: true }); $$('[data-a]', v).forEach((x) => (x.onclick = () => { pnl.hidden = true; h[x.dataset.a] && h[x.dataset.a](); })); }
 async function boot() {
   let st; try { st = await GET('/api/etat'); } catch (e) { document.getElementById('app').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
   S.version = st.version; S.lic = st.licence || {}; if (S.lic.bloque) return showLock(S.lic); if (st.besoin_config) return showSetup();
-  try { const me = await GET('/api/me'); S.user = me.user; S.params = me.params; applyTheme(); shell(); route(); } catch (e) { if (!S.user) showLogin(st); }
+  try { const me = await GET('/api/me'); S.user = me.user; S.params = me.params; applyTheme(); shell(); route(); } catch (e) { if (!S.user) showLogin(st); else console.error('boot', e.stack); }
 }
 function showLock(l) {
   const why = l.etat === 'licence_expiree' ? 'Votre licence a expiré le ' + esc(l.expire) + '.' : 'La période d\'essai de 48 heures est terminée.';
@@ -141,3 +171,4 @@ function printHtml(title, body, css) {
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms || 250); }; };
 const STATUT = { brouillon: ['Brouillon', 'mut'], valide: ['Validé', ''], accepte: ['Accepté', 'ok'], refuse: ['Refusé', 'bad'], annule: ['Annulé', 'bad'] };
 const statutBadge = (d) => { if (d.type === 'devis' && d.statut === 'valide') return '<span class="badge">Émis</span>'; if (['facture', 'achat_facture', 'avoir'].includes(d.type) && d.statut === 'valide') { if (d.type === 'avoir') return '<span class="badge">Validé</span>'; return d.reste <= 0.004 ? '<span class="badge ok">Payée</span>' : d.paye > 0 ? '<span class="badge warn">Partielle</span>' : '<span class="badge bad">Impayée</span>'; } const s = STATUT[d.statut] || [d.statut, '']; return `<span class="badge ${s[1]}">${s[0]}</span>`; };
+function applyTheme() { const t = (S.params.prefs && S.params.prefs[S.user && S.user.login] && S.params.prefs[S.user.login].theme) || S.params.theme || 'societe'; document.documentElement.dataset.theme = t; }

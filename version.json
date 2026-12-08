@@ -1,1 +1,1 @@
-{"version":"0.1.3","file":"update-0.1.3.json.gz","sha256":"bde1ce10baa37658c44efbd98db5430d5f45c230616f87b2f6452d4ba3fa390a","size":109306,"notes":"Données de démonstration au premier lancement"}
+{"version":"0.2.0","file":"update-0.2.0.json.gz","sha256":"256f4dc4edabe6869bae0fc56c9d762a2565f3beec0af8c295199bdb3191cd7c","size":115732,"notes":"Nouvelle interface : menu par espaces repliable, barre société, alertes, avatars, pagination, actions sur les lignes."}
