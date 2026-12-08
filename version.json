@@ -1,1 +1,1 @@
-{"version":"0.5.0","file":"update-0.5.0.json.gz","sha256":"139f4f67be709e4374312c20ad79c4947bdfabe06807531af49bc6717554e398","size":132348,"notes":"Caisse (point de vente) : ticket, encaissement, clôture du jour"}
+{"version":"0.6.0","file":"update-0.6.0.json.gz","sha256":"f8388a38ec1ee16e7d611be89fe845e65c3c115de81879101b1a1ef566fd27db","size":135307,"notes":"Multi-dépôts, transferts de stock, codes-barres"}

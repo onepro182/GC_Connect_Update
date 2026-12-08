@@ -108,7 +108,7 @@ pages.articles = async () => {
 };
 async function articleDlg(a, cats) {
   const P = GC.PAYS[S.params.pays]; const v = a ? { ...a } : { type: 'produit', unite: 'u', tva: P.tvaDef, prix_achat: 0, prix_vente: 0, stock_min: 0 };
-  const fields = [{ k: 'type', l: 'Type', t: 'select', opts: [['produit', 'Produit (stock suivi)'], ['service', 'Service']], w: 'w2' }, { k: 'code', l: 'Code (automatique si vide)', w: 'w2' }, { k: 'designation', l: 'Désignation', req: 1, w: 'w12' },
+  const fields = [{ k: 'type', l: 'Type', t: 'select', opts: [['produit', 'Produit (stock suivi)'], ['service', 'Service']], w: 'w2' }, { k: 'code', l: 'Code (automatique si vide)', w: 'w2' }, { k: 'designation', l: 'Désignation', req: 1, w: 'w2' }, { k: 'code_barre', l: 'Code-barres (scan)', w: 'w2' },
     { k: 'categorie', l: 'Catégorie', w: 'w2', ph: 'Tapez ou choisissez' }, { k: 'unite', l: 'Unité', w: 'w6' }, { k: 'tva', l: 'TVA %', t: 'select', opts: P.tva.map((x) => [x, x + ' %']), w: 'w6' },
     { k: 'prix_achat', l: 'Prix d\'achat HT', t: 'number', step: '0.01', w: 'w2' }, { k: 'prix_vente', l: 'Prix de vente HT', t: 'number', step: '0.01', w: 'w2' }, { k: 'stock_min', l: 'Seuil d\'alerte stock', t: 'number', step: '1', w: 'w2' }, ...(a ? [] : [{ k: 'stock_initial', l: 'Stock initial', t: 'number', step: '1', w: 'w2' }]), { k: 'notes', l: 'Notes', t: 'textarea', w: 'w12' }];
   v.categorie = a ? a.categorie || '' : ''; const extra = `<datalist id="cl">${cats.map((c) => `<option value="${esc(c.nom)}">`).join('')}</datalist>`;

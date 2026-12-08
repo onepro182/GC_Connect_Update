@@ -83,7 +83,7 @@ const MENU = [
   ['Ventes', [['devis', 'Devis', 'file', '#/docs/devis', 'ventes'], ['commande', 'Commandes clients', 'file', '#/docs/commande', 'ventes'], ['bl', 'Bons de livraison', 'truck', '#/docs/bl', 'ventes'], ['facture', 'Factures', 'money', '#/docs/facture', 'ventes'], ['avoir', 'Avoirs', 'file', '#/docs/avoir', 'ventes'], ['caisse', 'Caisse', 'cart', '#/caisse', 'ventes']]],
   ['Achats', [['achat_commande', 'Commandes fournisseurs', 'cart', '#/docs/achat_commande', 'achats'], ['achat_reception', 'Réceptions', 'truck', '#/docs/achat_reception', 'achats'], ['achat_facture', 'Factures fournisseurs', 'money', '#/docs/achat_facture', 'achats'], ['achat_avoir', 'Avoirs fournisseurs', 'money', '#/docs/achat_avoir', 'achats']]],
   ['Tiers', [['clients', 'Clients', 'users', '#/tiers/client', 'tiers'], ['fournisseurs', 'Fournisseurs', 'users', '#/tiers/fournisseur', 'tiers']]],
-  ['Stock', [['articles', 'Articles', 'box', '#/articles', 'articles'], ['stock', 'Stock', 'box', '#/stock', 'stock']]],
+  ['Stock', [['articles', 'Articles', 'box', '#/articles', 'articles'], ['stock', 'Stock', 'box', '#/stock', 'stock'], ['depots', 'Dépôts', 'box', '#/depots', 'stock']]],
   ['Trésorerie', [['reglements', 'Règlements', 'money', '#/reglements', 'paiements'], ['creances', 'Créances clients', 'clock', '#/creances', 'rapports']]],
   ['Analyse', [['rapports', 'Rapports', 'chart', '#/rapports', 'rapports'], ['parametres', 'Paramètres', 'gear', '#/parametres', 'params']]]
 ];

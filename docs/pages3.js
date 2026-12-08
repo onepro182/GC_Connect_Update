@@ -23,7 +23,7 @@ pages.caisse = async () => {
   const draw = () => { v.innerHTML = html(); wire(); const f = $('#pq', v); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } };
   const wire = () => {
     const pq = $('#pq', v); pq.oninput = () => { POS.q = pq.value; const keep = pq.selectionStart; draw(); };
-    pq.onkeydown = (e) => { if (e.key !== 'Enter') return; const q = pq.value.trim(); if (!q) return; const ex = A.find((a) => (a.code || '').toLowerCase() === q.toLowerCase()); const r = ex ? [ex] : filt(); if (r.length === 1) { POS.q = ''; add(r[0]); } else if (!r.length) ntf('Article introuvable.', true); };
+    pq.onkeydown = (e) => { if (e.key !== 'Enter') return; const q = pq.value.trim(); if (!q) return; const ex = A.find((a) => (a.code || '').toLowerCase() === q.toLowerCase() || (a.code_barre || '') === q); const r = ex ? [ex] : filt(); if (r.length === 1) { POS.q = ''; add(r[0]); } else if (!r.length) ntf('Article introuvable.', true); };
     $$('[data-a]', v).forEach((b) => (b.onclick = () => add(A.find((a) => a.id === +b.dataset.a))));
     $$('[data-m]', v).forEach((b) => (b.onclick = () => { const l = POS.lignes[+b.dataset.m]; l.qte = Math.max(1, l.qte - 1); draw(); }));
     $$('[data-p]', v).forEach((b) => (b.onclick = () => { POS.lignes[+b.dataset.p].qte += 1; draw(); }));
@@ -46,4 +46,21 @@ pages.caisse = async () => {
     const ok = await appDlg({ title: 'Clôture du jour, ' + dfr(J.date), width: 460, html: `<div class="kpis" style="grid-template-columns:1fr 1fr"><div class="card kpi"><small>Tickets</small><b>${J.n}</b></div><div class="card kpi"><small>Total encaissé</small><b>${money(J.total)} ${C}</b></div></div><ul class="list">${rows || '<li><span class="mut">Aucune vente aujourd\'hui.</span></li>'}</ul>`, buttons: [{ t: 'Fermer', v: false }, { t: 'Imprimer', v: true, pri: true }] });
     if (ok) printHtml('Clôture ' + J.date, `<h2 style="text-align:center">${esc(soc.nom || '')}</h2><h3 style="text-align:center">Clôture de caisse du ${dfr(J.date)}</h3><table><tr><th>Mode</th><th class="r">Montant</th></tr>${Object.entries(J.par).map(([k, m]) => `<tr><td>${MODELAB[k] || k}</td><td class="r">${money(m)} ${C}</td></tr>`).join('')}<tr><th>Total (${J.n} tickets)</th><th class="r">${money(J.total)} ${C}</th></tr></table>`, 'table{border-collapse:collapse;width:100%}th,td{border:1px solid #444;padding:5px 8px}.r{text-align:right}'); };
   return { html: html(), bind: () => wire() };
+};
+
+// Depots et transferts
+async function transfertDlg(art, deps, de) {
+  const r = await formDlg({ title: 'Transfert: ' + art.designation, width: 480, values: { date: today(), de: de || deps[0].id, vers: (deps.find((d) => d.id !== (de || deps[0].id)) || deps[0]).id },
+    fields: [{ k: 'de', l: 'Depuis', t: 'select', opts: deps.map((d) => [d.id, d.nom]), w: 'w2' }, { k: 'vers', l: 'Vers', t: 'select', opts: deps.map((d) => [d.id, d.nom]), w: 'w2' }, { k: 'qte', l: 'Quantité', t: 'number', step: 'any', req: 1, w: 'w2' }, { k: 'date', l: 'Date', t: 'date', w: 'w2' }, { k: 'note', l: 'Motif (facultatif)', w: 'w12' }] });
+  if (!r) return false; await POST('/api/stock/transfert', { ...r, de: +r.de, vers: +r.vers, article_id: art.id }); ntf('Transfert enregistré.'); return true;
+}
+pages.depots = async () => {
+  setTop('Dépôts', can('stock', true) ? `<button class="btn pri" id="dn">${ico('plus')} Nouveau dépôt</button>` : '', 'depots');
+  const [D, M] = await Promise.all([GET('/api/depots'), GET('/api/stock/depots')]); const C = cur(); const act = M.depots;
+  return { html: `<div class="card"><div class="twrap"><table><thead><tr><th>Dépôt</th><th>Adresse</th><th class="r">Articles</th><th class="r">Valeur au prix d'achat</th><th></th></tr></thead><tbody>${D.map((d) => `<tr><td><b>${esc(d.nom)}</b>${d.actif ? '' : ' <span class="badge mut">inactif</span>'}</td><td>${esc(d.adresse || '')}</td><td class="r">${d.nb}</td><td class="r">${money(d.valeur)} ${C}</td><td class="r dots">${can('stock', true) ? `<button class="btn sm" data-ed="${d.id}">Modifier</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>
+    <div class="card" style="margin-top:12px"><div class="twrap"><table><thead><tr><th>Article</th>${act.map((d) => `<th class="r">${esc(d.nom)}</th>`).join('')}<th class="r">Total</th><th></th></tr></thead><tbody>${M.articles.map((a) => `<tr><td><b>${esc(a.designation)}</b><small style="display:block;color:#666">${esc(a.code)}</small></td>${act.map((d) => `<td class="r">${a.par[d.id] || 0}</td>`).join('')}<td class="r"><b>${act.reduce((s, d) => s + (a.par[d.id] || 0), 0)}</b> ${esc(a.unite)}</td><td class="r dots">${can('stock', true) && act.length > 1 ? `<button class="btn sm" data-tr="${a.id}">Transférer</button>` : ''}</td></tr>`).join('')}</tbody></table></div></div>`,
+    bind: (v) => {
+      const dn = $('#dn'); const edit = async (d) => { const r = await formDlg({ title: d ? 'Dépôt: ' + d.nom : 'Nouveau dépôt', width: 460, values: d || {}, fields: [{ k: 'nom', l: 'Nom', req: 1, w: 'w12' }, { k: 'adresse', l: 'Adresse', w: 'w12' }] }); if (!r) return; try { if (d) await PUT('/api/depots/' + d.id, { ...r, actif: d.actif }); else await POST('/api/depots', r); ntf('Enregistré.'); route(); } catch (e) { fail(e); } };
+      if (dn) dn.onclick = () => edit(null); $$('[data-ed]', v).forEach((b) => (b.onclick = () => edit(D.find((x) => x.id === +b.dataset.ed))));
+      $$('[data-tr]', v).forEach((b) => (b.onclick = async () => { try { if (await transfertDlg(M.articles.find((x) => x.id === +b.dataset.tr), act)) route(); } catch (e) { fail(e); } })); } };
 };

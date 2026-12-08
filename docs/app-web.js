@@ -183,6 +183,11 @@ R('PUT', '/api/articles/:id', 'articles', true, (c) => ({ id: core.articleSave(c
 R('DELETE', '/api/articles/:id', 'articles', true, (c) => { core.articleDelete(ID(c), c.u.login); return { ok: 1 }; });
 R('GET', '/api/articles/:id/mouvements', 'stock', false, (c) => core.mouvements(ID(c)));
 R('POST', '/api/stock/ajustement', 'stock', true, (c) => { core.stockAjust(c.b, c.u.login); return { ok: 1 }; });
+R('GET', '/api/depots', 'stock', false, () => core.depotsList());
+R('POST', '/api/depots', 'stock', true, (c) => ({ id: core.depotSave(c.b, null, c.u.login) }));
+R('PUT', '/api/depots/:id', 'stock', true, (c) => ({ id: core.depotSave(c.b, ID(c), c.u.login) }));
+R('GET', '/api/stock/depots', 'stock', false, () => core.stockDepots());
+R('POST', '/api/stock/transfert', 'stock', true, (c) => { core.stockTransfert(c.b, c.u.login); return { ok: 1 }; });
 // Documents
 const needType = (c, write) => { const t = c.q.type || (c.b && c.b.type); if (t) { const m = modOfType(t); if (!can(c.u, m, write)) throw core.err('Droits insuffisants.', 403); } else if (!can(c.u, 'ventes', false) && !can(c.u, 'achats', false)) throw core.err('Droits insuffisants.', 403); };
 R('GET', '/api/docs', 'any', false, (c) => { if (c.q.type) needType(c, false); else if (c.q.sens === 'achat') { if (!can(c.u, 'achats')) throw core.err('Droits insuffisants.', 403); } else if (c.q.sens === 'vente') { if (!can(c.u, 'ventes')) throw core.err('Droits insuffisants.', 403); } else if (!can(c.u, 'ventes') || !can(c.u, 'achats')) throw core.err('Droits insuffisants.', 403); return core.docList(c.q); });
@@ -373,6 +378,12 @@ CREATE TABLE IF NOT EXISTS relances(id INTEGER PRIMARY KEY, tiers_id INTEGER NOT
 CREATE INDEX IF NOT EXISTS idx_rel_tiers ON relances(tiers_id);
 CREATE TABLE IF NOT EXISTS compteurs(cle TEXT PRIMARY KEY, n INTEGER NOT NULL);
 `);
+const hasCol = (t, c) => db.prepare('PRAGMA table_info(' + t + ')').all().some((x) => x.name === c);
+if (!hasCol('articles', 'code_barre')) db.exec('ALTER TABLE articles ADD COLUMN code_barre TEXT');
+if (!hasCol('mouvements', 'depot_id')) db.exec('ALTER TABLE mouvements ADD COLUMN depot_id INTEGER NOT NULL DEFAULT 1');
+db.exec(`CREATE TABLE IF NOT EXISTS depots(id INTEGER PRIMARY KEY, nom TEXT NOT NULL UNIQUE COLLATE NOCASE, adresse TEXT, actif INTEGER NOT NULL DEFAULT 1);
+CREATE INDEX IF NOT EXISTS idx_mv_dep ON mouvements(depot_id);
+INSERT OR IGNORE INTO depots(id,nom) VALUES(1,'Dépôt principal');`);
 let depth = 0;
 const tx = (fn) => {
   const sp = 'sp' + depth; db.exec(depth === 0 ? 'BEGIN' : 'SAVEPOINT ' + sp); depth++;
@@ -533,7 +544,7 @@ function releve(id) {
 }
 
 // ---------- Articles ----------
-const ART_F = ['code', 'designation', 'type', 'categorie_id', 'unite', 'prix_achat', 'prix_vente', 'tva', 'stock_min', 'notes', 'actif'];
+const ART_F = ['code', 'code_barre', 'designation', 'type', 'categorie_id', 'unite', 'prix_achat', 'prix_vente', 'tva', 'stock_min', 'notes', 'actif'];
 function categorieId(nom) {
   nom = str(nom, 60); if (!nom) return null;
   const r = db.prepare('SELECT id FROM categories WHERE nom=? COLLATE NOCASE').get(nom); if (r) return r.id;
@@ -548,6 +559,8 @@ function articleSave(b, id, user) {
   a.stock_min = Math.max(0, num(a.stock_min)); a.notes = str(a.notes, 1000); a.actif = a.actif === 0 || a.actif === false ? 0 : 1;
   if (b.categorie !== undefined) a.categorie_id = categorieId(b.categorie); else a.categorie_id = a.categorie_id ? +a.categorie_id : null;
   return tx(() => {
+    a.code_barre = str(a.code_barre, 40) || null;
+    if (a.code_barre && db.prepare('SELECT 1 FROM articles WHERE code_barre=? AND id IS NOT ?').get(a.code_barre, id || null)) throw err('Ce code-barres est déjà utilisé.');
     a.code = str(a.code, 30) || nextCode('A', 'articles', id);
     if (db.prepare('SELECT 1 FROM articles WHERE code=? AND id IS NOT ?').get(a.code, id || null)) throw err('Ce code article existe déjà.');
     if (id) { db.prepare(`UPDATE articles SET ${ART_F.map((k) => k + '=?').join(',')} WHERE id=?`).run(...ART_F.map((k) => a[k]), id); log(user, 'article.modif', a.code); return id; }
@@ -565,7 +578,7 @@ const STK = '(SELECT COALESCE(SUM(qte),0) FROM mouvements WHERE article_id=a.id)
 function articleList(q) {
   const w = ['1=1'], a = [];
   if (q.actif !== 'all') w.push('a.actif=1');
-  if (q.q) { w.push('(a.designation LIKE ? OR a.code LIKE ?)'); a.push('%' + q.q + '%', '%' + q.q + '%'); }
+  if (q.q) { w.push('(a.designation LIKE ? OR a.code LIKE ? OR a.code_barre LIKE ?)'); a.push('%' + q.q + '%', '%' + q.q + '%', '%' + q.q + '%'); }
   if (q.categorie) { w.push('a.categorie_id=?'); a.push(+q.categorie); }
   if (q.bas === '1') w.push(`a.type='produit' AND a.stock_min>0 AND ${STK}<=a.stock_min`);
   return db.prepare(`SELECT a.*, c.nom AS categorie, ${STK} AS stock FROM articles a LEFT JOIN categories c ON c.id=a.categorie_id WHERE ${w.join(' AND ')} ORDER BY a.designation COLLATE NOCASE LIMIT 3000`).all(...a);
@@ -577,6 +590,32 @@ function stockAjust(b, user) {
   if (!getParam('stock_negatif', false) && stockOf(art.id) + q < 0) throw err('Le stock deviendrait négatif.');
   db.prepare('INSERT INTO mouvements(article_id,date,qte,type,note,par) VALUES(?,?,?,?,?,?)').run(art.id, validDate(b.date) ? b.date : today(), q, 'ajustement', str(b.note, 200) || 'Ajustement', user);
   log(user, 'stock.ajust', art.code + ' ' + q);
+}
+function depotsList() {
+  return db.prepare("SELECT d.*, COALESCE((SELECT SUM(m.qte*a.prix_achat) FROM mouvements m JOIN articles a ON a.id=m.article_id WHERE m.depot_id=d.id),0) AS valeur, (SELECT COUNT(DISTINCT m.article_id) FROM mouvements m WHERE m.depot_id=d.id) AS nb FROM depots d ORDER BY d.id").all().map((d) => ({ ...d, valeur: r2(d.valeur) }));
+}
+function depotSave(b, id, user) {
+  const nom = str(b.nom, 60); if (!nom) throw err('Le nom du dépôt est obligatoire.');
+  if (db.prepare('SELECT 1 FROM depots WHERE nom=? COLLATE NOCASE AND id IS NOT ?').get(nom, id || null)) throw err('Ce dépôt existe déjà.');
+  if (id) { db.prepare('UPDATE depots SET nom=?, adresse=?, actif=? WHERE id=?').run(nom, str(b.adresse, 160), b.actif === 0 || b.actif === false ? 0 : 1, id); log(user, 'depot.modif', nom); return id; }
+  log(user, 'depot.ajout', nom); return Number(db.prepare('INSERT INTO depots(nom,adresse) VALUES(?,?)').run(nom, str(b.adresse, 160)).lastInsertRowid);
+}
+function stockDepots() {
+  const deps = db.prepare('SELECT id,nom FROM depots WHERE actif=1 ORDER BY id').all();
+  const rows = db.prepare("SELECT a.id, a.code, a.designation, a.unite, m.depot_id, SUM(m.qte) q FROM articles a JOIN mouvements m ON m.article_id=a.id WHERE a.type='produit' AND a.actif=1 GROUP BY a.id, m.depot_id ORDER BY a.designation COLLATE NOCASE").all();
+  const map = new Map(); for (const r of rows) { let x = map.get(r.id); if (!x) map.set(r.id, (x = { id: r.id, code: r.code, designation: r.designation, unite: r.unite, par: {} })); x.par[r.depot_id] = r2(r.q); }
+  return { depots: deps, articles: [...map.values()] };
+}
+function stockTransfert(b, user) {
+  const art = db.prepare('SELECT * FROM articles WHERE id=?').get(+b.article_id); if (!art || art.type !== 'produit') throw err('Article introuvable ou sans suivi de stock.');
+  const de = +b.de, vers = +b.vers, q = num(b.qte);
+  if (!db.prepare('SELECT 1 FROM depots WHERE id=?').get(de) || !db.prepare('SELECT 1 FROM depots WHERE id=?').get(vers)) throw err('Dépôt introuvable.');
+  if (de === vers) throw err('Choisissez deux dépôts différents.'); if (!(q > 0)) throw err('Quantité invalide.');
+  const dispo = num(db.prepare('SELECT COALESCE(SUM(qte),0) s FROM mouvements WHERE article_id=? AND depot_id=?').get(art.id, de).s);
+  if (!getParam('stock_negatif', false) && dispo - q < -0.0001) throw err('Stock insuffisant dans ce dépôt (disponible: ' + dispo + ').');
+  const d = validDate(b.date) ? b.date : today(), note = 'Transfert ' + str(b.note, 100);
+  tx(() => { const ins = db.prepare('INSERT INTO mouvements(article_id,date,qte,type,note,par,depot_id) VALUES(?,?,?,?,?,?,?)'); ins.run(art.id, d, -q, 'transfert', note.trim(), user, de); ins.run(art.id, d, q, 'transfert', note.trim(), user, vers); });
+  log(user, 'stock.transfert', art.code + ' ' + q);
 }
 function mouvements(articleId) {
   return db.prepare("SELECT m.*, d.numero, d.type AS doc_type FROM mouvements m LEFT JOIN docs d ON d.id=m.doc_id WHERE m.article_id=? ORDER BY m.date DESC, m.id DESC LIMIT 300").all(articleId);
@@ -853,7 +892,7 @@ function caisseJour(date) {
   const par = {}; let total = 0; for (const t of tk) { par[t.mode || 'especes'] = r2((par[t.mode || 'especes'] || 0) + t.total_net); total = r2(total + t.total_net); }
   return { date: j, n: tk.length, total, par, tickets: tk.slice(0, 30) };
 }
-module.exports = { caisseVente, caisseJour, TYPES, CONVERT, MODES, err, today, pays, tiersSave, tiersDelete, tiersList, tiersGet, releve, articleSave, articleDelete, articleList, stockAjust, mouvements, stockOf, categorieId,
+module.exports = { caisseVente, caisseJour, TYPES, CONVERT, MODES, err, today, pays, tiersSave, tiersDelete, tiersList, tiersGet, releve, articleSave, articleDelete, articleList, depotsList, depotSave, stockDepots, stockTransfert, stockAjust, mouvements, stockOf, categorieId,
   docSave, docGet, docList, docValider, docSupprimer, docStatut, docConvertir, docDupliquer, paiementAdd, paiementDelete, paiementAvance, paiementsList, dashboard, rapVentes, rapTva, rapCreances, rapTop, rapStock, rapTimbre, relanceAdd, relancesList, rapMarges, rapJournal };
 
 });
@@ -939,6 +978,9 @@ function load(user) {
     mk('achat_commande', fours[0], addDays(todayD, -4), [{ article_id: prods[0].id, designation: prods[0].a[0], qte: 100, unite: 'ramette', pu: prods[0].a[3], remise_pct: 0, tva: tvaDef }]);
     // Stock sous le seuil
     const bas = prods[5]; const s = core.stockOf(bas.id); if (s > 2) core.stockAjust({ article_id: bas.id, qte: -(s - 2), note: 'Inventaire (démo)' }, user);
+    const d2 = core.depotSave({ nom: pays === 'DZ' ? 'Dépôt Alger' : 'Dépôt Casablanca', adresse: pays === 'DZ' ? 'Zone industrielle, Alger' : 'Quartier industriel, Casablanca' }, null, user);
+    arts.forEach((x, k) => { if (x.a[5] === 'p') db.prepare('UPDATE articles SET code_barre=? WHERE id=?').run((pays === 'DZ' ? '613' : '611') + String(1000000 + k * 37).padStart(9, '0') + '0', x.id); });
+    prods.slice(0, 8).forEach((x, k) => { const s2 = core.stockOf(x.id); const q = Math.floor(s2 / 3); if (q > 0) core.stockTransfert({ article_id: x.id, de: 1, vers: d2, qte: q, note: 'réapprovisionnement (démo)' }, user); });
   });
   db.prepare("INSERT INTO journal(user_login,action,detail) VALUES(?,?,?)").run(user, 'demo.charger', 'données fictives');
 }
@@ -1016,7 +1058,7 @@ function activer(key) {
 module.exports = { statut, activer, verify, machineId };
 
 });
-__gcDef("./package.json",function(module,exports,require,__dirname,__filename){module.exports={"version":"0.5.0"};
+__gcDef("./package.json",function(module,exports,require,__dirname,__filename){module.exports={"version":"0.6.0"};
 });
 __gcDef("./update",function(module,exports,require,__dirname,__filename){module.exports={check(){throw new Error("Non disponible dans la démonstration en ligne.")},apply(){throw new Error("Non disponible dans la démonstration en ligne.")}};
 });
