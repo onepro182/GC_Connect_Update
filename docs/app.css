@@ -199,3 +199,22 @@ html[data-theme=societe] .mbox{border-radius:2px}
 html[data-theme=societe] .toast div{border-radius:2px}
 @media(max-width:700px){html[data-theme=societe] #view{margin:6px;padding:10px}}
 @media print{#view{border:0!important;margin:0!important;padding:0!important}}
+
+/* ---- 0.4.1 connexion style RH CONNECT */
+.login{background:radial-gradient(1100px 600px at 18% 12%,#1558b8 0,transparent 62%),radial-gradient(900px 500px at 90% 100%,#0e4aa0 0,transparent 60%),linear-gradient(155deg,#0a2a6a,#031640)!important;position:relative;overflow:hidden}
+.login:before{content:"";position:absolute;inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 900' preserveAspectRatio='none'%3E%3Cpath d='M0 640C300 520 560 700 820 560S1300 330 1600 440' fill='none' stroke='%2338b6ff' stroke-opacity='.35' stroke-width='2'/%3E%3Cpath d='M0 720C320 600 600 780 880 640S1320 420 1600 520' fill='none' stroke='%2338b6ff' stroke-opacity='.2' stroke-width='1.5'/%3E%3C/svg%3E") center/cover no-repeat;pointer-events:none}
+.login .l{background:none!important;position:relative;z-index:1}
+.login .rr{background:none!important;position:relative;z-index:1}
+.login .l h1{font-weight:800;letter-spacing:1px}.login .l h1:after{content:"";display:block;width:56px;height:3px;background:#38b6ff;margin-top:12px}
+.login .l img{border-radius:12px}
+.lill{width:min(420px,90%);margin-top:18px;opacity:.95}
+.lcard{background:linear-gradient(160deg,rgba(40,95,180,.38),rgba(10,40,100,.5))!important;border:1px solid rgba(120,190,255,.3)!important;border-radius:22px!important;box-shadow:0 24px 70px rgba(0,10,40,.6),inset 0 1px 0 rgba(255,255,255,.12)!important;backdrop-filter:blur(14px);color:#fff}
+.lcard h2{color:#fff;font-size:28px;font-weight:800}.lcard .ls{color:#d3e4f6}
+.lcard label{color:#cfe3f7!important}
+.lcard input{background:rgba(6,25,70,.55)!important;border:1px solid rgba(130,190,255,.3)!important;border-radius:999px!important;color:#eef5fc!important;height:46px}
+.lcard input::placeholder{color:#a9bfd8}
+.lcard input:focus{border-color:#4fc3ff!important;box-shadow:0 0 0 3px rgba(79,195,255,.25)!important}
+.lcard .ic>svg{color:#a9c3e0}.lcard .pw button{color:#a9c3e0}
+.lcard .btn.pri,.lcard .lb{background:linear-gradient(180deg,#3fb4ff,#1a8cf0)!important;border:0!important;border-radius:999px!important;color:#fff!important;font-weight:700;box-shadow:0 6px 24px rgba(40,150,255,.45)}
+.lcard .note{border-radius:12px}
+.lcard .bad,.lcard #le{color:#ffb4ae}
