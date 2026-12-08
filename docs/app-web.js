@@ -155,7 +155,7 @@ R('POST', '/api/licence/activer', null, false, (c) => ({ licence: lic.activer(c.
 R('GET', '/api/params', 'any', false, () => publicParams());
 R('PUT', '/api/params', 'params', true, (c) => {
   const b = c.b || {}; const S = b.societe || {}; const cur = getParam('societe', {}); const next = { ...cur };
-  for (const k of ['nom', 'forme', 'adresse', 'ville', 'tel', 'email', 'site', 'rc', 'nif', 'nis', 'ai', 'ice', 'if_', 'patente', 'cnss', 'rib', 'banque', 'capital']) if (S[k] !== undefined) next[k] = String(S[k]).trim().slice(0, 200);
+  for (const k of ['nom', 'forme', 'adresse', 'ville', 'tel', 'email', 'site', 'rc', 'nif', 'nis', 'ai', 'ice', 'if_', 'patente', 'cnss', 'rib', 'banque', 'capital', 'mentions']) if (S[k] !== undefined) next[k] = String(S[k]).trim().slice(0, k === 'mentions' ? 600 : 200);
   if (S.logo !== undefined) { if (S.logo && (!/^data:image\/(png|jpeg|svg\+xml);base64,/.test(S.logo) || S.logo.length > 400000)) throw core.err('Logo invalide (PNG/JPG/SVG, 300 Ko max).'); next.logo = S.logo; }
   if (!String(next.nom || '').trim()) throw core.err('Le nom de la société est obligatoire.');
   setParam('societe', next);
@@ -204,6 +204,10 @@ R('GET', '/api/rapports/tva', 'rapports', false, (c) => core.rapTva(c.q.from, c.
 R('GET', '/api/rapports/creances', 'rapports', false, () => core.rapCreances());
 R('GET', '/api/rapports/top', 'rapports', false, (c) => core.rapTop(c.q.from, c.q.to));
 R('GET', '/api/rapports/stock', 'rapports', false, () => core.rapStock());
+R('GET', '/api/rapports/marges', 'rapports', false, (c) => core.rapMarges(c.q.from, c.q.to));
+R('GET', '/api/rapports/journal', 'rapports', false, (c) => core.rapJournal(c.q.from, c.q.to));
+R('GET', '/api/relances', 'paiements', false, (c) => core.relancesList(c.q.tiers));
+R('POST', '/api/relances', 'paiements', true, (c) => core.relanceAdd(c.b || {}, c.u.login));
 R('GET', '/api/rapports/timbre', 'rapports', false, (c) => core.rapTimbre(c.q.from, c.q.to));
 // Utilisateurs et journal
 R('GET', '/api/users', 'params', true, () => db.prepare('SELECT id,login,nom,role,actif,cree FROM users ORDER BY login').all());
@@ -361,6 +365,8 @@ CREATE TABLE IF NOT EXISTS mouvements(
   doc_id INTEGER, note TEXT, par TEXT, cree TEXT DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_mv_art ON mouvements(article_id);
+CREATE TABLE IF NOT EXISTS relances(id INTEGER PRIMARY KEY, tiers_id INTEGER NOT NULL REFERENCES tiers(id), date TEXT NOT NULL, niveau INTEGER NOT NULL DEFAULT 1, canal TEXT, montant REAL NOT NULL DEFAULT 0, note TEXT, par TEXT, cree TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS idx_rel_tiers ON relances(tiers_id);
 CREATE TABLE IF NOT EXISTS compteurs(cle TEXT PRIMARY KEY, n INTEGER NOT NULL);
 `);
 let depth = 0;
@@ -769,6 +775,7 @@ function rapCreances() {
     FROM docs d JOIN tiers t ON t.id=d.tiers_id WHERE d.type='facture' AND d.statut='valide' AND d.total_net - COALESCE((SELECT SUM(montant) FROM paiements WHERE doc_id=d.id),0) > 0.004 ORDER BY d.echeance`).all();
   const bucket = (e) => { const j = Math.floor((Date.parse(now) - Date.parse(e || now)) / 864e5); return j <= 0 ? 'a_echoir' : j <= 30 ? 'j30' : j <= 60 ? 'j60' : 'j60p'; };
   const par = {}; for (const r of rows) { const p = par[r.tiers_id] = par[r.tiers_id] || { tiers_id: r.tiers_id, nom: r.nom, a_echoir: 0, j30: 0, j60: 0, j60p: 0, total: 0, n: 0 }; const b = bucket(r.echeance); p[b] = r2(p[b] + r.reste); p.total = r2(p.total + r.reste); p.n++; }
+  for (const p of Object.values(par)) { const lr = db.prepare('SELECT date,niveau FROM relances WHERE tiers_id=? ORDER BY date DESC, id DESC LIMIT 1').get(p.tiers_id); p.derniere_relance = lr ? lr.date : ''; p.niveau = lr ? lr.niveau : 0; }
   const list = Object.values(par).sort((a, b) => b.total - a.total); const tot = { a_echoir: 0, j30: 0, j60: 0, j60p: 0, total: 0 };
   for (const p of list) for (const k of Object.keys(tot)) tot[k] = r2(tot[k] + p[k]);
   return { clients: list, total: tot, factures: rows.map((r) => ({ ...r, reste: r2(r.reste), retard: Math.max(0, Math.floor((Date.parse(now) - Date.parse(r.echeance || now)) / 864e5)) })) };
@@ -788,8 +795,34 @@ function rapTimbre(from, to) {
   const rows = db.prepare("SELECT d.id,d.numero,d.date,t.nom,d.total_ttc,d.timbre FROM docs d JOIN tiers t ON t.id=d.tiers_id WHERE d.type='facture' AND d.timbre>0 AND d.statut IN ('valide','accepte') AND d.date BETWEEN ? AND ? ORDER BY d.date").all(from, to);
   return { from, to, factures: rows, total: r2(rows.reduce((s, x) => s + x.timbre, 0)) };
 }
+
+// ---------- Relances clients, marges, journal des ventes ----------
+function relanceAdd(b, user) {
+  const t = db.prepare('SELECT id,nom FROM tiers WHERE id=?').get(Number(b.tiers_id)); if (!t) throw err('Client introuvable.');
+  const niveau = [1, 2, 3].includes(Number(b.niveau)) ? Number(b.niveau) : 1; const canal = ['courrier', 'whatsapp', 'email', 'telephone'].includes(b.canal) ? b.canal : 'courrier';
+  const id = Number(db.prepare('INSERT INTO relances(tiers_id,date,niveau,canal,montant,note,par) VALUES(?,?,?,?,?,?,?)').run(t.id, today(), niveau, canal, r2(num(b.montant)), str(b.note, 1000), user || '').lastInsertRowid);
+  log(user, 'relance', t.nom + ' niveau ' + niveau + ' ' + canal); return { id };
+}
+function relancesList(tiersId) {
+  return db.prepare('SELECT * FROM relances WHERE tiers_id=? ORDER BY date DESC, id DESC LIMIT 50').all(Number(tiersId));
+}
+function rapMarges(from, to) {
+  from = validDate(from) ? from : today().slice(0, 4) + '-01-01'; to = validDate(to) ? to : today();
+  const sg = "CASE d.type WHEN 'avoir' THEN -1 ELSE 1 END";
+  const rows = db.prepare(`SELECT COALESCE(a.designation,l.designation) nom, SUM(${sg}*l.qte) qte, SUM(${sg}*l.total_ht) ca, SUM(${sg}*l.qte*COALESCE(a.prix_achat,0)) cout FROM lignes l JOIN docs d ON d.id=l.doc_id LEFT JOIN articles a ON a.id=l.article_id WHERE d.type IN ('facture','avoir') AND ${VAL} AND d.date BETWEEN ? AND ? GROUP BY COALESCE(l.article_id, 'x' || l.designation) ORDER BY ca DESC LIMIT 500`).all(from, to);
+  const out = rows.map((r) => ({ nom: r.nom, qte: r2(r.qte), ca: r2(r.ca), cout: r2(r.cout), marge: r2(r.ca - r.cout), taux: r.ca ? r2((r.ca - r.cout) * 100 / r.ca) : 0 }));
+  const tot = out.reduce((s, r) => ({ ca: s.ca + r.ca, cout: s.cout + r.cout }), { ca: 0, cout: 0 });
+  return { from, to, articles: out, total: { ca: r2(tot.ca), cout: r2(tot.cout), marge: r2(tot.ca - tot.cout), taux: tot.ca ? r2((tot.ca - tot.cout) * 100 / tot.ca) : 0 } };
+}
+function rapJournal(from, to) {
+  from = validDate(from) ? from : today().slice(0, 7) + '-01'; to = validDate(to) ? to : today();
+  const sg = "CASE d.type WHEN 'avoir' THEN -1 ELSE 1 END";
+  const rows = db.prepare(`SELECT d.id,d.type,d.numero,d.date,t.nom,t.ice,t.nif, ${sg}*d.total_ht ht, ${sg}*d.total_tva tva, d.timbre, ${sg}*d.total_net net FROM docs d JOIN tiers t ON t.id=d.tiers_id WHERE d.type IN ('facture','avoir') AND ${VAL} AND d.date BETWEEN ? AND ? ORDER BY d.date, d.numero`).all(from, to);
+  const tot = rows.reduce((s, r) => ({ ht: s.ht + r.ht, tva: s.tva + r.tva, timbre: s.timbre + r.timbre, net: s.net + r.net }), { ht: 0, tva: 0, timbre: 0, net: 0 });
+  return { from, to, docs: rows.map((r) => ({ ...r, ht: r2(r.ht), tva: r2(r.tva), net: r2(r.net) })), total: { ht: r2(tot.ht), tva: r2(tot.tva), timbre: r2(tot.timbre), net: r2(tot.net) } };
+}
 module.exports = { TYPES, CONVERT, MODES, err, today, pays, tiersSave, tiersDelete, tiersList, tiersGet, releve, articleSave, articleDelete, articleList, stockAjust, mouvements, stockOf, categorieId,
-  docSave, docGet, docList, docValider, docSupprimer, docStatut, docConvertir, paiementAdd, paiementDelete, paiementAvance, paiementsList, dashboard, rapVentes, rapTva, rapCreances, rapTop, rapStock, rapTimbre };
+  docSave, docGet, docList, docValider, docSupprimer, docStatut, docConvertir, paiementAdd, paiementDelete, paiementAvance, paiementsList, dashboard, rapVentes, rapTva, rapCreances, rapTop, rapStock, rapTimbre, relanceAdd, relancesList, rapMarges, rapJournal };
 
 });
 __gcDef("./demo",function(module,exports,require,__dirname,__filename){// Donnees fictives (demonstration). Aucune donnee reelle. Utilisees pour l'essai en ligne et la demo locale.
@@ -951,7 +984,7 @@ function activer(key) {
 module.exports = { statut, activer, verify, machineId };
 
 });
-__gcDef("./package.json",function(module,exports,require,__dirname,__filename){module.exports={"version":"0.2.2"};
+__gcDef("./package.json",function(module,exports,require,__dirname,__filename){module.exports={"version":"0.3.0"};
 });
 __gcDef("./update",function(module,exports,require,__dirname,__filename){module.exports={check(){throw new Error("Non disponible dans la démonstration en ligne.")},apply(){throw new Error("Non disponible dans la démonstration en ligne.")}};
 });
