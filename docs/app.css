@@ -233,3 +233,6 @@ html[data-theme=societe] .toast div{border-radius:2px}
 .ptot{display:flex;justify-content:space-between;align-items:baseline;padding:12px 0 2px;font-size:13px}.ptot b{font-size:26px;color:var(--hi)}
 .prd{margin-top:8px;color:var(--mut)}.prd b{color:var(--ok);font-size:16px}
 .tool .ic input[type=search]#pq{width:100%}
+html[data-theme=societe] input[type=file]{padding:4px;height:auto;font-size:12px}
+html[data-theme=societe] input[type=file]::file-selector-button{border:1px solid #b4b4b4;background:#f4f6f9;border-radius:2px;padding:5px 12px;margin-right:10px;cursor:pointer;color:#1f5fa8;font:inherit;font-weight:600}
+html[data-theme=societe] input[type=file]::file-selector-button:hover{background:#e4ecf6}
