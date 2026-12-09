@@ -201,7 +201,7 @@ R('DELETE', '/api/docs/:id', 'any', false, (c) => { docMod(c, true); core.docSup
 R('POST', '/api/docs/:id/valider', 'any', false, (c) => { docMod(c, true); return { numero: core.docValider(ID(c), c.u.login) }; });
 R('POST', '/api/docs/:id/statut', 'any', false, (c) => { docMod(c, true); core.docStatut(ID(c), String(c.b.statut), c.u.login); return { ok: 1 }; });
 R('POST', '/api/docs/:id/dupliquer', 'any', false, (c) => { const d = docMod(c, true); return { id: core.docDupliquer(ID(c), c.u.login) }; });
-R('POST', '/api/docs/:id/convertir', 'any', false, (c) => { const d = docMod(c, true); const vers = String(c.b.vers); if (core.TYPES[vers] && !can(c.u, modOfType(vers), true)) throw core.err('Droits insuffisants.', 403); return { id: core.docConvertir(ID(c), vers, c.u.login) }; });
+R('POST', '/api/docs/:id/convertir', 'any', false, (c) => { const d = docMod(c, true); const vers = String(c.b.vers); if (core.TYPES[vers] && !can(c.u, modOfType(vers), true)) throw core.err('Droits insuffisants.', 403); return { id: core.docConvertir(ID(c), vers, c.u.login, undefined, c.b.quantites) }; });
 R('POST', '/api/docs/:id/paiements', 'paiements', true, (c) => { docMod(c, true); return { id: core.paiementAdd(ID(c), c.b, c.u.login) }; });
 R('GET', '/api/paiements', 'paiements', false, (c) => core.paiementsList(c.q));
 R('POST', '/api/paiements', 'paiements', true, (c) => { core.paiementAvance(c.b, c.u.login); return { ok: 1 }; });
@@ -672,6 +672,12 @@ function docSave(b, id, user) {
   });
 }
 function paidOf(id) { return r2(num(db.prepare('SELECT COALESCE(SUM(montant),0) s FROM paiements WHERE doc_id=?').get(id).s)); }
+const PARTIEL = { commande: 'bl', achat_commande: 'achat_reception' };
+const lkey = (l) => (l.article_id ? 'a' + l.article_id : 'd' + l.designation);
+function livraisonReste(d, vers) {
+  const liv = {}; db.prepare("SELECT id FROM docs WHERE source_id=? AND type=? AND statut<>'annule'").all(d.id, vers).forEach((x) => db.prepare('SELECT article_id, designation, qte FROM lignes WHERE doc_id=?').all(x.id).forEach((l) => { liv[lkey(l)] = (liv[lkey(l)] || 0) + l.qte; }));
+  return d.lignes.map((l) => { const k = lkey(l), dej = Math.min(liv[k] || 0, l.qte); liv[k] = (liv[k] || 0) - dej; return r2(l.qte - dej); });
+}
 function docGet(id) {
   const d = db.prepare('SELECT d.*, t.nom AS tiers_nom FROM docs d LEFT JOIN tiers t ON t.id=d.tiers_id WHERE d.id=?').get(id); if (!d) return null;
   d.lignes = db.prepare('SELECT l.*, a.code AS article_code FROM lignes l LEFT JOIN articles a ON a.id=l.article_id WHERE l.doc_id=? ORDER BY l.pos').all(id);
@@ -681,6 +687,7 @@ function docGet(id) {
   d.totaux = G.docTotals(d.lignes, d.remise_pct, { timbre: d.timbre > 0 });
   d.source = d.source_id ? db.prepare('SELECT id,type,numero FROM docs WHERE id=?').get(d.source_id) : null;
   d.derives = db.prepare('SELECT id,type,numero,statut FROM docs WHERE source_id=?').all(id);
+  const pt = PARTIEL[d.type]; if (pt) { const rs = livraisonReste(d, pt); d.lignes.forEach((l, i) => { l.livre = r2(l.qte - rs[i]); l.reste = rs[i]; }); d.reste_livraison = r2(rs.reduce((a, b) => a + b, 0)); }
   return d;
 }
 function docList(q) {
@@ -735,16 +742,23 @@ function docStatut(id, statut, user) {
   else throw err('Statut inconnu.');
   db.prepare('UPDATE docs SET statut=? WHERE id=?').run(statut, id); log(user, 'doc.statut', d.numero + ' ' + statut);
 }
-function docConvertir(id, vers, user, date) {
+function docConvertir(id, vers, user, date, quantites) {
   const d = docGet(id); if (!d) throw err('Document introuvable.', 404);
   if (d.statut === 'brouillon' || d.statut === 'annule' || d.statut === 'refuse') throw err('Validez le document avant de le transformer.');
   if (!(CONVERT[d.type] || []).includes(vers)) throw err('Transformation non prévue.');
-  const dup = db.prepare("SELECT numero FROM docs WHERE source_id=? AND type=? AND statut<>'annule'").get(id, vers);
-  if (dup) throw err('Déjà transformé: ' + (dup.numero || 'brouillon') + '.');
+  const partiel = PARTIEL[d.type] === vers; let lignes = d.lignes;
+  if (partiel) {
+    const rs = livraisonReste(d, vers); const qs = quantites || {};
+    lignes = d.lignes.map((l, i) => { let q = qs[l.id] === undefined ? rs[i] : num(qs[l.id]); q = Math.min(rs[i], Math.max(0, q)); return { ...l, qte: q }; }).filter((l) => l.qte > 0);
+    if (!lignes.length) throw err(rs.every((x) => x <= 0) ? 'Tout est déjà livré.' : 'Indiquez au moins une quantité à livrer.');
+  } else {
+    const dup = db.prepare("SELECT numero FROM docs WHERE source_id=? AND type=? AND statut<>'annule'").get(id, vers);
+    if (dup) throw err('Déjà transformé: ' + (dup.numero || 'brouillon') + '.');
+  }
   const dec = d.source_id ? null : null;
   const stockDone = TYPES[d.type].stock && d.stock_effet && vers !== 'avoir' && vers !== 'achat_avoir';
   const nid = docSave({ type: vers, tiers_id: d.tiers_id, date: validDate(date) ? date : today(), remise_pct: d.remise_pct, mode_reglement: d.mode_reglement, reference: d.numero, notes: d.notes, source_id: d.id,
-    stock_effet: stockDone ? 0 : 1, lignes: d.lignes }, null, user);
+    stock_effet: stockDone ? 0 : 1, lignes }, null, user);
   if (d.type === 'devis' && d.statut === 'valide') db.prepare("UPDATE docs SET statut='accepte' WHERE id=?").run(id);
   return nid;
 }
@@ -1069,7 +1083,7 @@ function activer(key) {
 module.exports = { statut, activer, verify, machineId };
 
 });
-__gcDef("./package.json",function(module,exports,require,__dirname,__filename){module.exports={"version":"0.7.1"};
+__gcDef("./package.json",function(module,exports,require,__dirname,__filename){module.exports={"version":"0.8.0"};
 });
 __gcDef("./update",function(module,exports,require,__dirname,__filename){module.exports={check(){throw new Error("Non disponible dans la démonstration en ligne.")},apply(){throw new Error("Non disponible dans la démonstration en ligne.")}};
 });
